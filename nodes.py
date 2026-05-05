@@ -1,0 +1,636 @@
+"""
+LangGraph 旅行规划工作流 - 节点定义
+支持大模型智能分析
+"""
+from typing import Dict, Any, List, Optional
+from datetime import datetime, timedelta
+import json
+import re
+
+from states import (
+    TravelPlanningState,
+    TransportationState,
+    AccommodationState,
+    AttractionState,
+)
+from llm import get_llm_instance, call_llm
+
+
+# ==================== 主图节点 ====================
+
+def parse_user_request(state: TravelPlanningState) -> Dict[str, Any]:
+    """解析用户请求，提取规划所需信息"""
+    print(f"[当前步骤] 解析用户请求: {state.get('user_request', '')}")
+
+    user_request = state.get("user_request", "")
+    llm = get_llm_instance()
+
+    # 如果有 LLM 且用户提供了自然语言请求，尝试用 LLM 解析
+    if llm and user_request:
+        system_prompt = """你是一个旅行规划助手。请从用户的请求中提取信息并返回 JSON。
+
+要求：
+1. 只返回纯 JSON 对象，不要任何解释、注释或额外文字
+2. 不要使用 markdown 代码块格式（不要 ```json）
+3. JSON 必须是有效格式，可直接解析
+
+返回格式示例：
+{"origin":"北京","destination":"上海","start_date":"2025-05-10","end_date":"2025-05-15","total_budget":10000,"interests":["文化","美食"],"preferred_transport":["飞机","高铁"],"room_type":"标准间"}
+
+字段说明：
+- origin: 出发地（城市名）
+- destination: 目的地（城市名）
+- start_date: 出发日期（YYYY-MM-DD）
+- end_date: 返回日期（YYYY-MM-DD）
+- total_budget: 总预算（数字）
+- interests: 兴趣爱好列表
+- preferred_transport: 交通方式列表（飞机/高铁/汽车）
+- room_type: 房型
+
+如果用户未提及某项，使用合理默认值。"""
+
+        try:
+            response = call_llm(user_request, system_prompt)
+            # 清理响应并提取 JSON
+            response = response.strip()
+            # 移除可能的 markdown 代码块标记
+            if response.startswith("```"):
+                response = re.sub(r'^```(?:json)?\s*', '', response)
+                response = re.sub(r'\s*```$', '', response)
+            # 提取 JSON
+            json_match = re.search(r'\{[^{}]*\}', response)
+            if json_match:
+                parsed = json.loads(json_match.group())
+                result = {
+                    "origin": parsed.get("origin", state.get("origin", "北京")),
+                    "destination": parsed.get("destination", state.get("destination", "上海")),
+                    "start_date": parsed.get("start_date", state.get("start_date", "2025-05-10")),
+                    "end_date": parsed.get("end_date", state.get("end_date", "2025-05-15")),
+                    "total_budget": float(parsed.get("total_budget", state.get("total_budget", 10000.0))),
+                    "interests": parsed.get("interests", state.get("interests", ["文化", "美食", "购物"])),
+                    "preferred_transport": parsed.get("preferred_transport", state.get("preferred_transport", ["飞机", "高铁"])),
+                    "room_type": parsed.get("room_type", state.get("room_type", "标准间")),
+                    "messages": ["✅ 已通过 AI 解析用户请求"],
+                    "current_step": "parse_user_request",
+                }
+                return result
+        except Exception as e:
+            print(f"[LLM 解析错误] {e}")
+
+    # 使用默认值或从状态中获取
+    result = {
+        "origin": state.get("origin", "北京"),
+        "destination": state.get("destination", "上海"),
+        "start_date": state.get("start_date", "2025-05-10"),
+        "end_date": state.get("end_date", "2025-05-15"),
+        "total_budget": state.get("total_budget", 10000.0),
+        "interests": state.get("interests", ["文化", "美食", "购物"]),
+        "preferred_transport": state.get("preferred_transport", ["飞机", "高铁"]),
+        "room_type": state.get("room_type", "标准间"),
+        "messages": ["✅ 已解析用户请求"],
+        "current_step": "parse_user_request",
+    }
+
+    return result
+
+
+def analyze_requirements(state: TravelPlanningState) -> Dict[str, Any]:
+    """分析用户需求，确定需要执行的规划分支"""
+    print(f"[当前步骤] 分析规划需求")
+
+    origin = state.get("origin", "")
+    destination = state.get("destination", "")
+
+    # 判断是否需要各种规划
+    needs_transportation = origin != destination
+    needs_accommodation = state.get(
+        "end_date", "") != state.get("start_date", "")
+    needs_attractions = True  # 默认需要景点规划
+
+    return {
+        "needs_transportation": needs_transportation,
+        "needs_accommodation": needs_accommodation,
+        "needs_attractions": needs_attractions,
+        "messages": [
+            f"📋 需求分析完成:",
+            f"   - 交通规划: {'需要' if needs_transportation else '不需要'}",
+            f"   - 住宿规划: {'需要' if needs_accommodation else '不需要'}",
+            f"   - 景点规划: {'需要' if needs_attractions else '不需要'}"
+        ],
+        "current_step": "analyze_requirements",
+    }
+
+
+def merge_results(state: TravelPlanningState) -> Dict[str, Any]:
+    """合并各子图结果，生成最终旅行计划"""
+    print(f"[当前步骤] 合并规划结果")
+
+    final_plan = {
+        "trip_overview": {
+            "origin": state.get("origin"),
+            "destination": state.get("destination"),
+            "start_date": state.get("start_date"),
+            "end_date": state.get("end_date"),
+            "total_budget": state.get("total_budget"),
+        },
+        "transportation": state.get("transportation_result"),
+        "accommodation": state.get("accommodation_result"),
+        "attractions": state.get("attraction_result"),
+        "total_estimated_cost": 0.0,
+    }
+
+    # 计算总费用
+    total_cost = 0.0
+    if final_plan["transportation"]:
+        total_cost += final_plan["transportation"].get("cost", 0)
+    if final_plan["accommodation"]:
+        total_cost += final_plan["accommodation"].get("total_cost", 0)
+
+    final_plan["total_estimated_cost"] = total_cost
+
+    return {
+        "final_plan": final_plan,
+        "messages": [
+            f"✅ 旅行计划生成完成！",
+            f"   预估总费用: ¥{total_cost:.2f}"
+        ],
+        "current_step": "merge_results",
+    }
+
+
+# ==================== 交通规划子图节点 ====================
+
+def search_transportation(state: TransportationState) -> Dict[str, Any]:
+    """搜索交通方案"""
+    print(
+        f"[交通子图] 搜索从 {state.get('origin')} 到 {state.get('destination')} 的交通方案")
+
+    origin = state.get("origin", "北京")
+    destination = state.get("destination", "上海")
+    budget = state.get("budget", 2000)
+    preferred = state.get("preferred_transport", ["飞机", "高铁"])
+
+    # 模拟搜索交通方案
+    options = []
+
+    if "飞机" in preferred:
+        options.append({
+            "type": "飞机",
+            "name": f"CA1234 {origin}->{destination}",
+            "departure_time": "08:00",
+            "arrival_time": "10:30",
+            "duration": "2小时30分",
+            "cost": 800,
+            "available": True,
+        })
+        options.append({
+            "type": "飞机",
+            "name": f"MU5678 {origin}->{destination}",
+            "departure_time": "14:00",
+            "arrival_time": "16:30",
+            "duration": "2小时30分",
+            "cost": 650,
+            "available": True,
+        })
+
+    if "高铁" in preferred:
+        options.append({
+            "type": "高铁",
+            "name": f"G1 {origin}->{destination}",
+            "departure_time": "07:00",
+            "arrival_time": "11:30",
+            "duration": "4小时30分",
+            "cost": 553,
+            "available": True,
+        })
+        options.append({
+            "type": "高铁",
+            "name": f"G5 {origin}->{destination}",
+            "departure_time": "09:00",
+            "arrival_time": "13:30",
+            "duration": "4小时30分",
+            "cost": 553,
+            "available": True,
+        })
+
+    if "汽车" in preferred or not options:
+        options.append({
+            "type": "汽车",
+            "name": f"大巴 {origin}->{destination}",
+            "departure_time": "06:00",
+            "arrival_time": "14:00",
+            "duration": "8小时",
+            "cost": 200,
+            "available": True,
+        })
+
+    return {
+        "transportation_options": options,
+        "messages": [f"🔍 找到 {len(options)} 个交通方案"],
+    }
+
+
+def select_transportation(state: TransportationState) -> Dict[str, Any]:
+    """选择最佳交通方案"""
+    print(f"[交通子图] 选择最佳交通方案")
+
+    options = state.get("transportation_options", [])
+    budget = state.get("budget", 2000)
+    origin = state.get("origin", "北京")
+    destination = state.get("destination", "上海")
+    llm = get_llm_instance()
+
+    # 如果有 LLM，使用 AI 智能选择
+    if llm and options:
+        system_prompt = """你是一个交通规划专家。请根据用户需求选择最佳交通方案。
+
+要求：
+1. 只返回纯 JSON，不要任何解释或额外文字
+2. 不要使用 markdown 代码块
+3. 返回格式：{"selected_index":0,"reason":"简短理由"}
+
+selected_index 是方案索引（从 0 开始），reason 是一句话说明选择理由。"""
+
+        # 简化方案描述，避免 JSON 过长
+        options_summary = []
+        for i, o in enumerate(options):
+            options_summary.append(
+                f"[{i}] {o['type']}: {o['name']}, 价格¥{o['cost']}, 时间{o['departure_time']}-{o['arrival_time']}")
+        options_desc = "\n".join(options_summary)
+
+        prompt = f"""出发地: {origin}
+目的地: {destination}
+预算: ¥{budget}
+
+可选方案:
+{options_desc}
+
+请选择最合适的方案，返回 JSON。"""
+
+        try:
+            response = call_llm(prompt, system_prompt)
+            response = response.strip()
+            if response.startswith("```"):
+                response = re.sub(r'^```(?:json)?\s*', '', response)
+                response = re.sub(r'\s*```$', '', response)
+            json_match = re.search(r'\{[^{}]*\}', response)
+            if json_match:
+                result = json.loads(json_match.group())
+                idx = result.get("selected_index", 0)
+                if 0 <= idx < len(options):
+                    selected = options[idx]
+                    selected["ai_reason"] = result.get("reason", "")
+                    return {
+                        "selected_transportation": selected,
+                        "messages": [
+                            f"✅ AI 推荐交通方案: {selected.get('name', '')}",
+                            f"   推荐理由: {selected.get('ai_reason', '性价比最优')}",
+                        ],
+                    }
+        except Exception as e:
+            print(f"[LLM 选择错误] {e}")
+
+    # 根据预算选择最优方案
+    available_options = [o for o in options if o.get("cost", 0) <= budget]
+
+    if not available_options:
+        available_options = sorted(
+            options, key=lambda x: x.get("cost", float("inf")))
+
+    # 选择第一个可用方案
+    selected = available_options[0] if available_options else None
+
+    return {
+        "selected_transportation": selected,
+        "messages": [f"✅ 已选择交通方案: {selected.get('name', '') if selected else '无'}"],
+    }
+
+
+# ==================== 住宿规划子图节点 ====================
+
+def search_accommodation(state: AccommodationState) -> Dict[str, Any]:
+    """搜索住宿方案"""
+    print(f"[住宿子图] 搜索 {state.get('location')} 的住宿方案")
+
+    location = state.get("location", "上海")
+    room_type = state.get("room_type", "标准间")
+    budget = state.get("budget_per_night", 500)
+
+    # 模拟搜索住宿方案
+    options = [
+        {
+            "name": f"{location}国际大酒店",
+            "type": "五星级酒店",
+            "room_type": room_type,
+            "price_per_night": 680,
+            "rating": 4.8,
+            "location": "市中心",
+            "amenities": ["WiFi", "游泳池", "健身房", "早餐"],
+        },
+        {
+            "name": f"{location}商务酒店",
+            "type": "四星级酒店",
+            "room_type": room_type,
+            "price_per_night": 380,
+            "rating": 4.5,
+            "location": "商业区",
+            "amenities": ["WiFi", "早餐", "停车场"],
+        },
+        {
+            "name": f"{location}青年旅舍",
+            "type": "青旅",
+            "room_type": "多人间",
+            "price_per_night": 120,
+            "rating": 4.2,
+            "location": "景区附近",
+            "amenities": ["WiFi", "公共厨房"],
+        },
+    ]
+
+    return {
+        "accommodation_options": options,
+        "messages": [f"🔍 找到 {len(options)} 个住宿方案"],
+    }
+
+
+def select_accommodation(state: AccommodationState) -> Dict[str, Any]:
+    """选择最佳住宿方案"""
+    print(f"[住宿子图] 选择最佳住宿方案")
+
+    options = state.get("accommodation_options", [])
+    budget = state.get("budget_per_night", 500)
+    check_in = state.get("check_in_date", "2025-05-10")
+    check_out = state.get("check_out_date", "2025-05-15")
+    location = state.get("location", "上海")
+    room_type = state.get("room_type", "标准间")
+    llm = get_llm_instance()
+
+    # 计算住宿天数
+    try:
+        start = datetime.strptime(check_in, "%Y-%m-%d")
+        end = datetime.strptime(check_out, "%Y-%m-%d")
+        nights = (end - start).days
+    except:
+        nights = 5
+
+    # 如果有 LLM，使用 AI 智能选择
+    if llm and options:
+        system_prompt = """你是一个住宿规划专家。请根据用户需求选择最佳住宿方案。
+
+要求：
+1. 只返回纯 JSON，不要任何解释或额外文字
+2. 不要使用 markdown 代码块
+3. 返回格式：{"selected_index":0,"reason":"简短理由"}
+
+selected_index 是方案索引（从 0 开始），reason 是一句话说明选择理由。"""
+
+        # 简化方案描述
+        options_summary = []
+        for i, o in enumerate(options):
+            options_summary.append(
+                f"[{i}] {o['name']}: {o['type']}, ¥{o['price_per_night']}/晚, 评分{o['rating']}, {o['location']}")
+        options_desc = "\n".join(options_summary)
+
+        prompt = f"""地点: {location}
+房型需求: {room_type}
+每晚预算: ¥{budget}
+入住天数: {nights}晚
+
+可选方案:
+{options_desc}
+
+请选择最合适的住宿方案，返回 JSON。"""
+
+        try:
+            response = call_llm(prompt, system_prompt)
+            response = response.strip()
+            if response.startswith("``"):
+                response = re.sub(r'^```(?:json)?\s*', '', response)
+                response = re.sub(r'\s*```$', '', response)
+            json_match = re.search(r'\{[^{}]*\}', response)
+            if json_match:
+                result = json.loads(json_match.group())
+                idx = result.get("selected_index", 0)
+                if 0 <= idx < len(options):
+                    selected = options[idx]
+                    selected["nights"] = nights
+                    selected["total_cost"] = selected["price_per_night"] * nights
+                    selected["ai_reason"] = result.get("reason", "")
+                    return {
+                        "selected_accommodation": selected,
+                        "messages": [
+                            f"✅ AI 推荐住宿: {selected.get('name', '')}",
+                            f"   推荐理由: {selected.get('ai_reason', '性价比最优')}",
+                            f"   入住 {nights} 晚，总费用: ¥{selected.get('total_cost', 0):.2f}",
+                        ],
+                    }
+        except Exception as e:
+            print(f"[LLM 选择错误] {e}")
+
+    # 根据预算和评分选择
+    available_options = [
+        o for o in options
+        if o.get("price_per_night", 0) <= budget * 1.2  # 允许超出预算20%
+    ]
+
+    if not available_options:
+        available_options = sorted(
+            options, key=lambda x: x.get("price_per_night", float("inf")))
+
+    # 按评分排序
+    available_options = sorted(
+        available_options, key=lambda x: x.get("rating", 0), reverse=True)
+
+    selected = available_options[0] if available_options else None
+
+    if selected:
+        selected["nights"] = nights
+        selected["total_cost"] = selected["price_per_night"] * nights
+
+    return {
+        "selected_accommodation": selected,
+        "messages": [
+            f"✅ 已选择住宿: {selected.get('name', '') if selected else '无'}",
+            f"   入住 {nights} 晚，总费用: ¥{selected.get('total_cost', 0) if selected else 0:.2f}",
+        ],
+    }
+
+
+# ==================== 景点规划子图节点 ====================
+
+def search_attractions(state: AttractionState) -> Dict[str, Any]:
+    """搜索景点"""
+    print(f"[景点子图] 搜索 {state.get('location')} 的景点")
+
+    location = state.get("location", "上海")
+    interests = state.get("interests", ["文化", "美食", "购物"])
+
+    # 模拟景点数据库
+    all_attractions = {
+        "上海": [
+            {"name": "外滩", "type": "文化", "rating": 4.9,
+                "duration": "2-3小时", "cost": 0},
+            {"name": "东方明珠", "type": "地标", "rating": 4.7,
+                "duration": "2-3小时", "cost": 220},
+            {"name": "豫园", "type": "文化", "rating": 4.6,
+                "duration": "2小时", "cost": 40},
+            {"name": "南京路步行街", "type": "购物", "rating": 4.5,
+                "duration": "3小时", "cost": 0},
+            {"name": "田子坊", "type": "文化", "rating": 4.4,
+                "duration": "2小时", "cost": 0},
+            {"name": "新天地", "type": "美食", "rating": 4.5,
+                "duration": "2-3小时", "cost": 0},
+            {"name": "上海迪士尼", "type": "娱乐", "rating": 4.8,
+                "duration": "1天", "cost": 475},
+            {"name": "上海博物馆", "type": "文化", "rating": 4.7,
+                "duration": "3小时", "cost": 0},
+        ],
+        "北京": [
+            {"name": "故宫", "type": "文化", "rating": 4.9,
+                "duration": "半天", "cost": 60},
+            {"name": "长城", "type": "文化", "rating": 4.9,
+                "duration": "1天", "cost": 45},
+            {"name": "天坛", "type": "文化", "rating": 4.7,
+                "duration": "2-3小时", "cost": 15},
+            {"name": "颐和园", "type": "文化", "rating": 4.8,
+                "duration": "半天", "cost": 30},
+            {"name": "王府井", "type": "购物", "rating": 4.5,
+                "duration": "2-3小时", "cost": 0},
+            {"name": "南锣鼓巷", "type": "美食", "rating": 4.4,
+                "duration": "2小时", "cost": 0},
+        ],
+    }
+
+    # 获取该城市的景点
+    city_attractions = all_attractions.get(location, [])
+
+    # 根据兴趣筛选
+    filtered = [
+        a for a in city_attractions
+        if any(interest in a["type"] for interest in interests) or a["type"] in interests
+    ]
+
+    # 如果没有匹配的，返回所有景点
+    if not filtered:
+        filtered = city_attractions
+
+    return {
+        "attraction_recommendations": filtered,
+        "messages": [f"🔍 找到 {len(filtered)} 个推荐景点"],
+    }
+
+
+def create_itinerary(state: AttractionState) -> Dict[str, Any]:
+    """创建行程安排"""
+    print(f"[景点子图] 创建行程安排")
+
+    attractions = state.get("attraction_recommendations", [])
+    duration = state.get("visit_duration", 3)
+    must_visit = state.get("must_visit", [])
+    interests = state.get("interests", [])
+    location = state.get("location", "上海")
+    llm = get_llm_instance()
+
+    # 如果有 LLM，使用 AI 智能安排行程
+    if llm and attractions:
+        system_prompt = """你是一个旅行行程规划专家。请根据景点信息和用户兴趣，安排每日行程。
+
+要求：
+1. 只返回纯 JSON，不要任何解释或额外文字
+2. 不要使用 markdown 代码块
+3. 返回格式紧凑，示例：{"days":[{"day":1,"attractions":["景点名"]}],"reason":"理由"}
+
+每天安排 2 个景点，按类型搭配。"""
+
+        # 简化景点描述
+        attractions_summary = [
+            f"{a['name']}({a['type']},评分{a['rating']},¥{a['cost']})" for a in attractions]
+        attractions_desc = ", ".join(attractions_summary)
+
+        prompt = f"""目的地: {location}
+游玩天数: {duration}天
+用户兴趣: {interests}
+必去景点: {must_visit}
+可选景点: {attractions_desc}
+
+请安排每日行程，返回 JSON。"""
+
+        try:
+            response = call_llm(prompt, system_prompt)
+            response = response.strip()
+            if response.startswith("``"):
+                response = re.sub(r'^```(?:json)?\s*', '', response)
+                response = re.sub(r'\s*```$', '', response)
+            # 使用更健壮的 JSON 提取
+            json_match = re.search(r'\{"days".*\}', response)
+            if json_match:
+                result = json.loads(json_match.group())
+                itinerary = {"days": [], "ai_reason": result.get("reason", "")}
+                total_cost = 0
+                attraction_count = 0
+
+                for day_plan in result.get("days", []):
+                    day_num = day_plan.get("day", len(itinerary["days"])+1)
+                    day_attractions = []
+                    day_cost = 0
+
+                    for name in day_plan.get("attractions", []):
+                        # 查找景点详情
+                        attr = next(
+                            (a for a in attractions if a.get("name") == name), None)
+                        if attr:
+                            day_attractions.append(attr)
+                            day_cost += attr.get("cost", 0)
+                            attraction_count += 1
+
+                    itinerary["days"].append({
+                        "day": day_num,
+                        "attractions": day_attractions,
+                        "total_cost": day_cost,
+                        "description": day_plan.get("description", ""),
+                    })
+                    total_cost += day_cost
+
+                itinerary["total_cost"] = total_cost
+                itinerary["attraction_count"] = attraction_count
+
+                return {
+                    "itinerary": itinerary,
+                    "messages": [
+                        f"✅ AI 已创建 {len(itinerary['days'])} 天行程，包含 {attraction_count} 个景点",
+                        f"   安排理由: {itinerary.get('ai_reason', '优化路线')}",
+                    ],
+                }
+        except Exception as e:
+            print(f"[LLM 行程安排错误] {e}")
+
+    # 按评分排序
+    sorted_attractions = sorted(
+        attractions, key=lambda x: x.get("rating", 0), reverse=True)
+
+    # 确保必去景点包含在内
+    final_attractions = []
+    for a in sorted_attractions:
+        if a["name"] in must_visit:
+            final_attractions.insert(0, a)
+        elif len(final_attractions) < duration * 2:  # 每天约2个景点
+            final_attractions.append(a)
+
+    # 按天分配景点
+    itinerary = {"days": []}
+    for day in range(duration):
+        day_plan = {
+            "day": day + 1,
+            "attractions": final_attractions[day * 2: (day + 1) * 2],
+            "total_cost": sum(a.get("cost", 0) for a in final_attractions[day * 2: (day + 1) * 2]),
+        }
+        itinerary["days"].append(day_plan)
+
+    itinerary["total_cost"] = sum(a.get("cost", 0)
+                                  for a in final_attractions[:duration * 2])
+    itinerary["attraction_count"] = len(final_attractions[:duration * 2])
+
+    return {
+        "itinerary": itinerary,
+        "messages": [f"✅ 已创建 {duration} 天行程，包含 {itinerary['attraction_count']} 个景点"],
+    }
