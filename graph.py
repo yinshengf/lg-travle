@@ -135,13 +135,13 @@ def create_travel_planning_graph_with_parallel() -> StateGraph:
 # ==================== 编译函数 ====================
 
 def get_compiled_graph():
-    """获取编译后的旅行规划图"""
-    return create_travel_planning_graph().compile()
-
-
-def get_compiled_graph_with_parallel():
     """获取编译后的旅行规划图（并行版本）"""
     return create_travel_planning_graph_with_parallel().compile()
+
+
+def get_compiled_graph_sequential():
+    """获取编译后的旅行规划图（顺序版本）"""
+    return create_travel_planning_graph().compile()
 
 
 # ==================== 图可视化 ====================

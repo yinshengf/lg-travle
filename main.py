@@ -40,7 +40,8 @@ def print_plan_summary(state: TravelPlanningState):
         print(f"   班次: {transportation.get('name', 'N/A')}")
         print(f"   出发时间: {transportation.get('departure_time', 'N/A')}")
         print(f"   到达时间: {transportation.get('arrival_time', 'N/A')}")
-        print(f"   费用: ¥{transportation.get('cost', 0):.2f}")
+        cost = transportation.get('cost')
+        print(f"   费用: ¥{cost if isinstance(cost, (int, float)) else 'N/A'}")
 
     # 住宿方案
     accommodation = plan.get("accommodation")
@@ -50,9 +51,15 @@ def print_plan_summary(state: TravelPlanningState):
         print(f"   类型: {accommodation.get('type', 'N/A')}")
         print(f"   房型: {accommodation.get('room_type', 'N/A')}")
         print(f"   入住天数: {accommodation.get('nights', 0)} 晚")
-        print(f"   每晚价格: ¥{accommodation.get('price_per_night', 0):.2f}")
-        print(f"   总费用: ¥{accommodation.get('total_cost', 0):.2f}")
-        print(f"   评分: ⭐ {accommodation.get('rating', 0):.1f}")
+        price = accommodation.get('price_per_night')
+        print(
+            f"   每晚价格: ¥{price if isinstance(price, (int, float)) else 'N/A'}")
+        total = accommodation.get('total_cost')
+        print(
+            f"   总费用: ¥{total if isinstance(total, (int, float)) else 'N/A'}")
+        rating = accommodation.get('rating')
+        print(
+            f"   评分: ⭐ {rating if isinstance(rating, (int, float)) else 'N/A'}")
 
     # 景点行程
     attractions = plan.get("attractions")
@@ -119,6 +126,7 @@ def run_interactive_mode():
         "final_plan": None,
         "messages": [],
         "current_step": "",
+        "interactive_mode": True,  # 启用交互模式
     }
 
     return initial_state
@@ -203,8 +211,12 @@ def main():
     print_ascii_graph()
 
     # 可视化输出选项
-    viz_choice = input(
-        "\n是否保存可视化文件? (1) Mermaid 文件 (2) PNG 图片 (3) HTML 报告 (4) 全部保存 (其他) 不保存: ").strip()
+    try:
+        viz_choice = input(
+            "\n是否保存可视化文件? (1) Mermaid 文件 (2) PNG 图片 (3) HTML 报告 (4) 全部保存 (其他) 不保存: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print("\n⚠️ 跳过可视化保存（非交互模式）")
+        viz_choice = ""
 
     if viz_choice == "1":
         save_mermaid_file("travel_workflow.mmd")
@@ -213,27 +225,13 @@ def main():
         generate_png_image("travel_workflow.png")
     elif viz_choice == "3":
         mermaid = get_mermaid_code()
-        result = {
-            "origin": final_state.get("origin"),
-            "destination": final_state.get("destination"),
-            "start_date": final_state.get("start_date"),
-            "end_date": final_state.get("end_date"),
-            "total_cost": final_state.get("final_plan", {}).get("total_estimated_cost", 0),
-        }
-        generate_html_report(mermaid, result, "travel_report.html")
+        generate_html_report(mermaid, final_state, "travel_report.html")
     elif viz_choice == "4":
         save_mermaid_file("travel_workflow.mmd")
         from visualize import generate_png_image
         generate_png_image("travel_workflow.png")
         mermaid = get_mermaid_code()
-        result = {
-            "origin": final_state.get("origin"),
-            "destination": final_state.get("destination"),
-            "start_date": final_state.get("start_date"),
-            "end_date": final_state.get("end_date"),
-            "total_cost": final_state.get("final_plan", {}).get("total_estimated_cost", 0),
-        }
-        generate_html_report(mermaid, result, "travel_report.html")
+        generate_html_report(mermaid, final_state, "travel_report.html")
 
     return final_state
 

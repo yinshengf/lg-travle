@@ -16,6 +16,8 @@ class TransportationState(TypedDict):
     transportation_options: List[dict]  # 可选交通方案
     selected_transportation: Optional[dict]  # 选中的交通方案
     messages: Annotated[List[str], add]  # 消息日志
+    # 交互控制
+    interactive_mode: bool  # 是否启用交互模式
 
 
 class AccommodationState(TypedDict):
@@ -28,6 +30,8 @@ class AccommodationState(TypedDict):
     accommodation_options: List[dict]  # 可选住宿方案
     selected_accommodation: Optional[dict]  # 选中的住宿
     messages: Annotated[List[str], add]  # 消息日志
+    # 交互控制
+    interactive_mode: bool  # 是否启用交互模式
 
 
 class AttractionState(TypedDict):
@@ -39,6 +43,8 @@ class AttractionState(TypedDict):
     attraction_recommendations: List[dict]  # 景点推荐
     itinerary: Optional[dict]  # 行程安排
     messages: Annotated[List[str], add]  # 消息日志
+    # 交互控制
+    interactive_mode: bool  # 是否启用交互模式
 
 
 # ==================== 主图状态定义 ====================
@@ -70,6 +76,9 @@ class TravelPlanningState(TypedDict):
     final_plan: Optional[dict]  # 最终旅行计划
     messages: Annotated[List[str], add]  # 消息日志
     current_step: str  # 当前步骤
+
+    # 交互控制
+    interactive_mode: bool  # 是否启用交互模式
 
 
 # ==================== 辅助类型 ====================

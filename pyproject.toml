@@ -1,0 +1,66 @@
+[project]
+name = "travel-planning-workflow"
+version = "1.0.0"
+description = "LangGraph旅行规划工作流应用 - 支持AI智能分析和联网搜索"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "Your Name", email = "your@email.com"}
+]
+keywords = ["langgraph", "langchain", "travel", "planning", "agent", "workflow"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+
+dependencies = [
+    "langgraph>=1.0.0",
+    "langchain>=1.0.0",
+    "langchain-openai>=0.3.0",
+    "tavily-python>=0.5.0",
+    "pydantic>=2.0.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "black>=23.0.0",
+    "ruff>=0.1.0",
+]
+viz = [
+    "graphviz",
+    "pygraphviz",
+]
+
+[project.scripts]
+travel-planner = "main:main"
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = "."
+include = ["*.py"]
+
+[tool.black]
+line-length = 100
+target-version = ["py310", "py311", "py312", "py313"]
+
+[tool.ruff]
+line-length = 100
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]
+
+[project.urls]
+Homepage = "https://github.com/yourname/travel-planning-workflow"
+Documentation = "https://github.com/yourname/travel-planning-workflow#readme"
+Repository = "https://github.com/yourname/travel-planning-workflow"

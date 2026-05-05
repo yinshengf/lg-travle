@@ -14,6 +14,11 @@ from states import (
     AttractionState,
 )
 from llm import get_llm_instance, call_llm
+from interactive import (
+    display_and_confirm_transportation,
+    display_and_confirm_accommodation,
+    display_attraction_summary,
+)
 
 
 # ==================== 主图节点 ====================
@@ -231,17 +236,27 @@ def search_transportation(state: TransportationState) -> Dict[str, Any]:
 
 
 def select_transportation(state: TransportationState) -> Dict[str, Any]:
-    """选择最佳交通方案"""
+    """选择最佳交通方案（支持用户交互确认）"""
     print(f"[交通子图] 选择最佳交通方案")
 
     options = state.get("transportation_options", [])
     budget = state.get("budget", 2000)
     origin = state.get("origin", "北京")
     destination = state.get("destination", "上海")
+    interactive = state.get("interactive_mode", False)
     llm = get_llm_instance()
 
-    # 如果有 LLM，使用 AI 智能选择
-    if llm and options:
+    if not options:
+        return {
+            "selected_transportation": None,
+            "messages": ["⚠️ 无可用交通方案"],
+        }
+
+    # AI 预选方案
+    ai_selected_idx = 0
+    ai_reason = "默认选择"
+
+    if llm:
         system_prompt = """你是一个交通规划专家。请根据用户需求选择最佳交通方案。
 
 要求：
@@ -251,11 +266,14 @@ def select_transportation(state: TransportationState) -> Dict[str, Any]:
 
 selected_index 是方案索引（从 0 开始），reason 是一句话说明选择理由。"""
 
-        # 简化方案描述，避免 JSON 过长
         options_summary = []
         for i, o in enumerate(options):
+            cost = o.get('cost', '未知')
+            dep_time = o.get('departure_time', '未知')
+            arr_time = o.get('arrival_time', '未知')
+            info = o.get('info', '')[:50] if o.get('info') else ''
             options_summary.append(
-                f"[{i}] {o['type']}: {o['name']}, 价格¥{o['cost']}, 时间{o['departure_time']}-{o['arrival_time']}")
+                f"[{i}] {o.get('type', '未知')}: {o.get('name', '未知')}, 价格¥{cost}, 时间{dep_time}-{arr_time} {info}")
         options_desc = "\n".join(options_summary)
 
         prompt = f"""出发地: {origin}
@@ -276,85 +294,97 @@ selected_index 是方案索引（从 0 开始），reason 是一句话说明选�
             json_match = re.search(r'\{[^{}]*\}', response)
             if json_match:
                 result = json.loads(json_match.group())
-                idx = result.get("selected_index", 0)
-                if 0 <= idx < len(options):
-                    selected = options[idx]
-                    selected["ai_reason"] = result.get("reason", "")
-                    return {
-                        "selected_transportation": selected,
-                        "messages": [
-                            f"✅ AI 推荐交通方案: {selected.get('name', '')}",
-                            f"   推荐理由: {selected.get('ai_reason', '性价比最优')}",
-                        ],
-                    }
+                ai_selected_idx = result.get("selected_index", 0)
+                ai_reason = result.get("reason", "AI 推荐")
         except Exception as e:
             print(f"[LLM 选择错误] {e}")
 
-    # 根据预算选择最优方案
-    available_options = [o for o in options if o.get("cost", 0) <= budget]
-
-    if not available_options:
-        available_options = sorted(
-            options, key=lambda x: x.get("cost", float("inf")))
-
-    # 选择第一个可用方案
-    selected = available_options[0] if available_options else None
+    # 使用交互模块展示并确认
+    selected = display_and_confirm_transportation(
+        options=options,
+        ai_selected_idx=ai_selected_idx if 0 <= ai_selected_idx < len(
+            options) else 0,
+        ai_reason=ai_reason,
+        interactive=interactive
+    )
 
     return {
         "selected_transportation": selected,
-        "messages": [f"✅ 已选择交通方案: {selected.get('name', '') if selected else '无'}"],
+        "messages": [
+            f"✅ 已选择交通方案: {selected.get('name', '') if selected else '无'}",
+            f"   选择方式: {selected.get('selection_mode', '未知') if selected else 'N/A'}",
+        ],
     }
 
 
 # ==================== 住宿规划子图节点 ====================
 
 def search_accommodation(state: AccommodationState) -> Dict[str, Any]:
-    """搜索住宿方案"""
+    """搜索住宿方案（支持联网搜索）"""
     print(f"[住宿子图] 搜索 {state.get('location')} 的住宿方案")
 
     location = state.get("location", "上海")
     room_type = state.get("room_type", "标准间")
     budget = state.get("budget_per_night", 500)
 
-    # 模拟搜索住宿方案
+    # 尝试联网搜索
+    try:
+        from search import get_searcher
+        searcher = get_searcher()
+        if searcher:
+            web_options = searcher.search_accommodation(
+                location, room_type, budget)
+            if web_options and len(web_options) > 0:
+                print(f"✅ 联网搜索找到 {len(web_options)} 个住宿方案")
+                return {
+                    "accommodation_options": web_options,
+                    "messages": [f"🔍 联网搜索找到 {len(web_options)} 个住宿方案"],
+                }
+    except Exception as e:
+        print(f"⚠️ 联网搜索失败: {e}，使用模拟数据")
+
+    # 备选：使用模拟数据
     options = [
         {
-            "name": f"{location}国际大酒店",
-            "type": "五星级酒店",
-            "room_type": room_type,
-            "price_per_night": 680,
-            "rating": 4.8,
-            "location": "市中心",
-            "amenities": ["WiFi", "游泳池", "健身房", "早餐"],
-        },
-        {
-            "name": f"{location}商务酒店",
+            "name": f"{location}书香府邸酒店",
             "type": "四星级酒店",
             "room_type": room_type,
-            "price_per_night": 380,
-            "rating": 4.5,
-            "location": "商业区",
-            "amenities": ["WiFi", "早餐", "停车场"],
+            "price_per_night": int(budget * 0.8) if isinstance(budget, (int, float)) else 360,
+            "rating": 4.8,
+            "location": "市中心景区旁",
+            "amenities": ["WiFi", "早餐", "停车场", "空调"],
+            "info": "评分高，位置好，靠近景点"
         },
         {
-            "name": f"{location}青年旅舍",
-            "type": "青旅",
-            "room_type": "多人间",
-            "price_per_night": 120,
-            "rating": 4.2,
-            "location": "景区附近",
-            "amenities": ["WiFi", "公共厨房"],
+            "name": f"{location}商务快捷酒店",
+            "type": "三星级酒店",
+            "room_type": room_type,
+            "price_per_night": int(budget * 0.5) if isinstance(budget, (int, float)) else 220,
+            "rating": 4.3,
+            "location": "商业区",
+            "amenities": ["WiFi", "空调", "24小时前台"],
+            "info": "性价比高，交通便利"
+        },
+        {
+            "name": f"{location}特色民宿",
+            "type": "精品民宿",
+            "room_type": room_type,
+            "price_per_night": int(budget * 0.6) if isinstance(budget, (int, float)) else 280,
+            "rating": 4.6,
+            "location": "古街附近",
+            "amenities": ["WiFi", "早餐", "花园", "茶室"],
+            "info": "环境优雅，体验当地文化"
         },
     ]
 
     return {
         "accommodation_options": options,
-        "messages": [f"🔍 找到 {len(options)} 个住宿方案"],
+        "messages": [f" 找到 {len(options)} 个住宿方案（模拟数据）"],
     }
 
 
 def select_accommodation(state: AccommodationState) -> Dict[str, Any]:
-    """选择最佳住宿方案"""
+    """选择最佳住宿方案（支持用户交互确认）"""
     print(f"[住宿子图] 选择最佳住宿方案")
 
     options = state.get("accommodation_options", [])
@@ -363,6 +393,7 @@ def select_accommodation(state: AccommodationState) -> Dict[str, Any]:
     check_out = state.get("check_out_date", "2025-05-15")
     location = state.get("location", "上海")
     room_type = state.get("room_type", "标准间")
+    interactive = state.get("interactive_mode", False)
     llm = get_llm_instance()
 
     # 计算住宿天数
@@ -373,8 +404,17 @@ def select_accommodation(state: AccommodationState) -> Dict[str, Any]:
     except:
         nights = 5
 
-    # 如果有 LLM，使用 AI 智能选择
-    if llm and options:
+    if not options:
+        return {
+            "selected_accommodation": None,
+            "messages": ["⚠️ 无可用住宿方案"],
+        }
+
+    # AI 预选方案
+    ai_selected_idx = 0
+    ai_reason = "默认选择"
+
+    if llm:
         system_prompt = """你是一个住宿规划专家。请根据用户需求选择最佳住宿方案。
 
 要求：
@@ -384,11 +424,14 @@ def select_accommodation(state: AccommodationState) -> Dict[str, Any]:
 
 selected_index 是方案索引（从 0 开始），reason 是一句话说明选择理由。"""
 
-        # 简化方案描述
         options_summary = []
         for i, o in enumerate(options):
+            price = o.get('price_per_night', '未知')
+            rating = o.get('rating', '未知')
+            loc = o.get('location', '未知')
+            info = o.get('info', '')[:50] if o.get('info') else ''
             options_summary.append(
-                f"[{i}] {o['name']}: {o['type']}, ¥{o['price_per_night']}/晚, 评分{o['rating']}, {o['location']}")
+                f"[{i}] {o.get('name', '未知')}: {o.get('type', '未知')}, ¥{price}/晚, 评分{rating}, {loc} {info}")
         options_desc = "\n".join(options_summary)
 
         prompt = f"""地点: {location}
@@ -404,30 +447,36 @@ selected_index 是方案索引（从 0 开始），reason 是一句话说明选�
         try:
             response = call_llm(prompt, system_prompt)
             response = response.strip()
-            if response.startswith("``"):
+            if response.startswith("```"):
                 response = re.sub(r'^```(?:json)?\s*', '', response)
                 response = re.sub(r'\s*```$', '', response)
             json_match = re.search(r'\{[^{}]*\}', response)
             if json_match:
                 result = json.loads(json_match.group())
-                idx = result.get("selected_index", 0)
-                if 0 <= idx < len(options):
-                    selected = options[idx]
-                    selected["nights"] = nights
-                    selected["total_cost"] = selected["price_per_night"] * nights
-                    selected["ai_reason"] = result.get("reason", "")
-                    return {
-                        "selected_accommodation": selected,
-                        "messages": [
-                            f"✅ AI 推荐住宿: {selected.get('name', '')}",
-                            f"   推荐理由: {selected.get('ai_reason', '性价比最优')}",
-                            f"   入住 {nights} 晚，总费用: ¥{selected.get('total_cost', 0):.2f}",
-                        ],
-                    }
+                ai_selected_idx = result.get("selected_index", 0)
+                ai_reason = result.get("reason", "AI 推荐")
         except Exception as e:
             print(f"[LLM 选择错误] {e}")
 
-    # 根据预算和评分选择
+    # 使用交互模块展示并确认
+    selected = display_and_confirm_accommodation(
+        options=options,
+        nights=nights,
+        ai_selected_idx=ai_selected_idx if 0 <= ai_selected_idx < len(
+            options) else 0,
+        ai_reason=ai_reason,
+        interactive=interactive
+    )
+
+    return {
+        "selected_accommodation": selected,
+        "messages": [
+            f"✅ 已选择住宿方案: {selected.get('name', '') if selected else '无'}",
+            f"   选择方式: {selected.get('selection_mode', '未知') if selected else 'N/A'}",
+            f"   入住 {nights} 晚，总费用: ¥{selected.get('total_cost', 0):.2f}" if selected and selected.get(
+                'total_cost') else "",
+        ],
+    }
     available_options = [
         o for o in options
         if o.get("price_per_night", 0) <= budget * 1.2  # 允许超出预算20%
@@ -459,14 +508,43 @@ selected_index 是方案索引（从 0 开始），reason 是一句话说明选�
 # ==================== 景点规划子图节点 ====================
 
 def search_attractions(state: AttractionState) -> Dict[str, Any]:
-    """搜索景点"""
+    """搜索景点（支持联网搜索）"""
     print(f"[景点子图] 搜索 {state.get('location')} 的景点")
 
     location = state.get("location", "上海")
     interests = state.get("interests", ["文化", "美食", "购物"])
 
+    # 尝试联网搜索
+    try:
+        from search import get_searcher
+        searcher = get_searcher()
+        if searcher:
+            web_attractions = searcher.search_attractions(location, interests)
+            if web_attractions and len(web_attractions) > 0:
+                print(f"✅ 联网搜索找到 {len(web_attractions)} 个景点")
+                return {
+                    "attraction_recommendations": web_attractions,
+                    "messages": [f"🔍 联网搜索找到 {len(web_attractions)} 个景点"],
+                }
+    except Exception as e:
+        print(f"⚠️ 联网搜索失败: {e}，使用模拟数据")
+
     # 模拟景点数据库
     all_attractions = {
+        "镇江": [
+            {"name": "金山寺", "type": "历史文化", "rating": 4.8, "duration": "2-3小时",
+                "cost": 65, "description": "江南四大名寺之一，白娘子水漫金山传说地"},
+            {"name": "焦山", "type": "自然景观", "rating": 4.7, "duration": "半天",
+                "cost": 60, "description": "长江中唯一完全在水中岛屿，碑林闻名"},
+            {"name": "北固山", "type": "历史文化", "rating": 4.6, "duration": "2小时",
+                "cost": 40, "description": "三国东吴铁瓮城遗址，辛弃疾词中名地"},
+            {"name": "西津渡古街", "type": "历史文化", "rating": 4.7,
+                "duration": "2-3小时", "cost": 0, "description": "千年古渡，保存完好的历史街区"},
+            {"name": "中国醋文化博物馆", "type": "文化", "rating": 4.5,
+                "duration": "1-2小时", "cost": 30, "description": "了解镇江香醋文化，品尝正宗香醋"},
+            {"name": "南山", "type": "自然景观", "rating": 4.6, "duration": "半天",
+                "cost": 30, "description": "镇江城南风景区，文宗阁所在地"},
+        ],
         "上海": [
             {"name": "外滩", "type": "文化", "rating": 4.9,
                 "duration": "2-3小时", "cost": 0},

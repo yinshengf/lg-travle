@@ -113,6 +113,7 @@ def run_transportation_subgraph(state: dict) -> dict:
         "transportation_options": [],
         "selected_transportation": None,
         "messages": [],
+        "interactive_mode": state.get("interactive_mode", False),  # 传递交互模式标志
     }
 
     # 运行子图
@@ -148,6 +149,7 @@ def run_accommodation_subgraph(state: dict) -> dict:
         "accommodation_options": [],
         "selected_accommodation": None,
         "messages": [],
+        "interactive_mode": state.get("interactive_mode", False),  # 传递交互模式标志
     }
 
     # 运行子图
