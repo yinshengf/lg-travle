@@ -9,10 +9,10 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 import os
 from dotenv import load_dotenv
 
-from states import TravelPlanningState
-from graph import get_compiled_graph, get_compiled_two_phase_graph, get_mermaid_diagram
-from visualize import visualize_workflow, save_mermaid_file, generate_html_report, print_ascii_graph, get_mermaid_code
-from config import (
+from travel_planner.states import TravelPlanningState
+from travel_planner.graphs.main import get_compiled_graph, get_compiled_two_phase_graph, get_mermaid_diagram
+from travel_planner.utils.visualize import visualize_workflow, save_mermaid_file, generate_html_report, print_ascii_graph, get_mermaid_code
+from travel_planner.config import (
     DEFAULT_ORIGIN, DEFAULT_DESTINATION, DEFAULT_START_DATE, DEFAULT_END_DATE,
     DEFAULT_TOTAL_BUDGET, DEFAULT_INTERESTS, DEFAULT_PREFERRED_TRANSPORT, DEFAULT_ROOM_TYPE,
     DEMO_ORIGIN, DEMO_DESTINATION, DEMO_BUDGET,
@@ -215,12 +215,14 @@ def main():
     print("📊 工作流执行过程:\n")
 
     final_state = initial_state
+    printed_count = 0
     for event in graph.stream(initial_state, stream_mode="values"):
         final_state = event
-        # stream_mode="values" 返回完整状态，不区分节点
-        for msg in final_state.get("messages", []):
+        messages = final_state.get("messages", [])
+        for msg in messages[printed_count:]:
             if msg:
                 print(f"   {msg}")
+        printed_count = len(messages)
 
     # 打印旅行计划摘要
     print_plan_summary(final_state)
@@ -240,14 +242,14 @@ def main():
     if viz_choice == "1":
         save_mermaid_file("travel_workflow.mmd")
     elif viz_choice == "2":
-        from visualize import generate_png_image
+        from travel_planner.utils.visualize import generate_png_image
         generate_png_image("travel_workflow.png")
     elif viz_choice == "3":
         mermaid = get_mermaid_code()
         generate_html_report(mermaid, final_state, "travel_report.html")
     elif viz_choice == "4":
         save_mermaid_file("travel_workflow.mmd")
-        from visualize import generate_png_image
+        from travel_planner.utils.visualize import generate_png_image
         generate_png_image("travel_workflow.png")
         mermaid = get_mermaid_code()
         generate_html_report(mermaid, final_state, "travel_report.html")

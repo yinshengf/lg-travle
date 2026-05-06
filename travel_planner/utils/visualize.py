@@ -5,7 +5,7 @@ LangGraph 旅行规划工作流 - 可视化模块
 import os
 from typing import Optional
 
-from graph import get_compiled_graph, create_travel_planning_graph
+from travel_planner.graphs.main import get_compiled_graph, create_travel_planning_graph
 
 
 def get_mermaid_code() -> str:

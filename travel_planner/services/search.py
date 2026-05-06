@@ -18,7 +18,7 @@ TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "")
 def _call_llm_for_extraction(prompt: str, system_prompt: str) -> Optional[Dict]:
     """使用大模型从文本中提取或生成结构化数据"""
     try:
-        from llm import call_llm
+        from travel_planner.services.llm import call_llm
 
         response = call_llm(prompt, system_prompt)
         response = response.strip()

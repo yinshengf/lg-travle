@@ -1,91 +1,54 @@
 """
 LangGraph 旅行规划工作流 - 子图定义
 包含三个子图：交通规划、住宿规划、景点规划
+以及两阶段工作流的 Phase 1（搜索）和 Phase 2（选择）包装器
 """
-import sys
-if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
+from datetime import datetime
 from typing import TypedDict
 
 from langgraph.graph import StateGraph, START, END
 
-from states import (
-    TransportationState,
-    AccommodationState,
-    AttractionState,
+from travel_planner.states import (
+    TransportationState, AccommodationState, AttractionState,
 )
-from nodes import (
-    search_transportation,
-    select_transportation,
-    search_accommodation,
-    select_accommodation,
-    search_attractions,
-    create_itinerary,
-)
-from config import (
+from travel_planner.nodes.transportation import search_transportation, select_transportation
+from travel_planner.nodes.accommodation import search_accommodation, select_accommodation
+from travel_planner.nodes.attractions import search_attractions, create_itinerary
+from travel_planner.config import (
     DEFAULT_ORIGIN, DEFAULT_DESTINATION, DEFAULT_START_DATE, DEFAULT_END_DATE,
     DEFAULT_TOTAL_BUDGET, DEFAULT_INTERESTS, DEFAULT_PREFERRED_TRANSPORT, DEFAULT_ROOM_TYPE,
 )
 
 
-# ==================== 交通规划子图 ====================
+# ==================== 子图创建 ====================
 
 def create_transportation_subgraph() -> StateGraph:
-    """创建交通规划子图"""
-
-    # 创建子图
     subgraph = StateGraph(TransportationState)
-
-    # 添加节点
     subgraph.add_node("search_transportation", search_transportation)
     subgraph.add_node("select_transportation", select_transportation)
-
-    # 定义边
     subgraph.add_edge(START, "search_transportation")
     subgraph.add_edge("search_transportation", "select_transportation")
     subgraph.add_edge("select_transportation", END)
-
     return subgraph
 
 
-# ==================== 住宿规划子图 ====================
-
 def create_accommodation_subgraph() -> StateGraph:
-    """创建住宿规划子图"""
-
-    # 创建子图
     subgraph = StateGraph(AccommodationState)
-
-    # 添加节点
     subgraph.add_node("search_accommodation", search_accommodation)
     subgraph.add_node("select_accommodation", select_accommodation)
-
-    # 定义边
     subgraph.add_edge(START, "search_accommodation")
     subgraph.add_edge("search_accommodation", "select_accommodation")
     subgraph.add_edge("select_accommodation", END)
-
     return subgraph
 
 
-# ==================== 景点规划子图 ====================
-
 def create_attraction_subgraph() -> StateGraph:
-    """创建景点规划子图"""
-
-    # 创建子图
     subgraph = StateGraph(AttractionState)
-
-    # 添加节点
     subgraph.add_node("search_attractions", search_attractions)
     subgraph.add_node("create_itinerary", create_itinerary)
-
-    # 定义边
     subgraph.add_edge(START, "search_attractions")
     subgraph.add_edge("search_attractions", "create_itinerary")
     subgraph.add_edge("create_itinerary", END)
-
     return subgraph
 
 
@@ -97,7 +60,6 @@ _compiled_attraction = None
 
 
 def get_compiled_transportation_graph():
-    """获取编译后的交通规划子图（带缓存）"""
     global _compiled_transportation
     if _compiled_transportation is None:
         _compiled_transportation = create_transportation_subgraph().compile()
@@ -105,7 +67,6 @@ def get_compiled_transportation_graph():
 
 
 def get_compiled_accommodation_graph():
-    """获取编译后的住宿规划子图（带缓存）"""
     global _compiled_accommodation
     if _compiled_accommodation is None:
         _compiled_accommodation = create_accommodation_subgraph().compile()
@@ -113,7 +74,6 @@ def get_compiled_accommodation_graph():
 
 
 def get_compiled_attraction_graph():
-    """获取编译后的景点规划子图（带缓存）"""
     global _compiled_attraction
     if _compiled_attraction is None:
         _compiled_attraction = create_attraction_subgraph().compile()
@@ -123,10 +83,8 @@ def get_compiled_attraction_graph():
 # ==================== 子图节点包装器 ====================
 
 def run_transportation_subgraph(state: dict) -> dict:
-    """运行交通规划子图的包装函数"""
-    from states import TravelPlanningState
+    from travel_planner.states import TravelPlanningState
 
-    # 从主状态构建子图输入状态
     subgraph_input: TransportationState = {
         "origin": state.get("origin", DEFAULT_ORIGIN),
         "destination": state.get("destination", DEFAULT_DESTINATION),
@@ -138,11 +96,8 @@ def run_transportation_subgraph(state: dict) -> dict:
         "interactive_mode": state.get("interactive_mode", False),
     }
 
-    # 运行子图
     compiled_graph = get_compiled_transportation_graph()
     result = compiled_graph.invoke(subgraph_input)
-
-    # 提取结果并返回主状态更新
     selected = result.get("selected_transportation")
 
     return {
@@ -159,9 +114,6 @@ def run_transportation_subgraph(state: dict) -> dict:
 
 
 def run_accommodation_subgraph(state: dict) -> dict:
-    """运行住宿规划子图的包装函数"""
-
-    # 从主状态构建子图输入状态
     subgraph_input: AccommodationState = {
         "location": state.get("destination", DEFAULT_DESTINATION),
         "check_in_date": state.get("start_date", DEFAULT_START_DATE),
@@ -174,11 +126,8 @@ def run_accommodation_subgraph(state: dict) -> dict:
         "interactive_mode": state.get("interactive_mode", False),
     }
 
-    # 运行子图
     compiled_graph = get_compiled_accommodation_graph()
     result = compiled_graph.invoke(subgraph_input)
-
-    # 提取结果并返回主状态更新
     selected = result.get("selected_accommodation")
 
     return {
@@ -197,20 +146,15 @@ def run_accommodation_subgraph(state: dict) -> dict:
 
 
 def run_attraction_subgraph(state: dict) -> dict:
-    """运行景点规划子图的包装函数"""
     from datetime import datetime
 
-    # 计算游玩天数
     try:
-        start = datetime.strptime(
-            state.get("start_date", DEFAULT_START_DATE), "%Y-%m-%d")
-        end = datetime.strptime(
-            state.get("end_date", DEFAULT_END_DATE), "%Y-%m-%d")
+        start = datetime.strptime(state.get("start_date", DEFAULT_START_DATE), "%Y-%m-%d")
+        end = datetime.strptime(state.get("end_date", DEFAULT_END_DATE), "%Y-%m-%d")
         duration = (end - start).days
     except ValueError:
         duration = 5
 
-    # 从主状态构建子图输入状态
     subgraph_input: AttractionState = {
         "location": state.get("destination", DEFAULT_DESTINATION),
         "interests": state.get("interests", DEFAULT_INTERESTS),
@@ -222,11 +166,8 @@ def run_attraction_subgraph(state: dict) -> dict:
         "interactive_mode": state.get("interactive_mode", False),
     }
 
-    # 运行子图
     compiled_graph = get_compiled_attraction_graph()
     result = compiled_graph.invoke(subgraph_input)
-
-    # 提取结果并返回主状态更新
     itinerary = result.get("itinerary")
 
     return {
@@ -242,39 +183,30 @@ def run_attraction_subgraph(state: dict) -> dict:
 # ==================== 两阶段工作流：Phase 1 并行搜索 ====================
 
 def search_transportation_phase1(state: dict) -> dict:
-    """阶段1：只搜索交通方案，不选择"""
     origin = state.get("origin", DEFAULT_ORIGIN)
     destination = state.get("destination", DEFAULT_DESTINATION)
     budget = state.get("transport_budget", state.get("total_budget", DEFAULT_TOTAL_BUDGET) * 0.2)
     preferred = state.get("preferred_transport", DEFAULT_PREFERRED_TRANSPORT)
 
-    # 调用搜索节点（绕过子图编译）
     search_state = {
-        "origin": origin,
-        "destination": destination,
-        "budget": budget,
-        "preferred_transport": preferred,
-        "transportation_options": [],
-        "selected_transportation": None,
-        "messages": [],
-        "interactive_mode": False,
+        "origin": origin, "destination": destination,
+        "budget": budget, "preferred_transport": preferred,
+        "transportation_options": [], "selected_transportation": None,
+        "messages": [], "interactive_mode": False,
     }
     result = search_transportation(search_state)
 
     return {
         "transportation_search_result": {
-            "origin": origin,
-            "destination": destination,
+            "origin": origin, "destination": destination,
             "options": result.get("transportation_options", []),
-            "budget": budget,
-            "preferred_transport": preferred,
+            "budget": budget, "preferred_transport": preferred,
         },
         "messages": result.get("messages", []),
     }
 
 
 def search_accommodation_phase1(state: dict) -> dict:
-    """阶段1：只搜索住宿方案，不选择"""
     destination = state.get("destination", DEFAULT_DESTINATION)
     check_in = state.get("start_date", DEFAULT_START_DATE)
     check_out = state.get("end_date", DEFAULT_END_DATE)
@@ -282,53 +214,47 @@ def search_accommodation_phase1(state: dict) -> dict:
     room_type = state.get("room_type", DEFAULT_ROOM_TYPE)
 
     search_state = {
-        "location": destination,
-        "check_in_date": check_in,
-        "check_out_date": check_out,
-        "budget_per_night": budget_per_night,
-        "room_type": room_type,
-        "accommodation_options": [],
-        "selected_accommodation": None,
-        "messages": [],
-        "interactive_mode": False,
+        "location": destination, "check_in_date": check_in, "check_out_date": check_out,
+        "budget_per_night": budget_per_night, "room_type": room_type,
+        "accommodation_options": [], "selected_accommodation": None,
+        "messages": [], "interactive_mode": False,
     }
     result = search_accommodation(search_state)
 
     return {
         "accommodation_search_result": {
-            "location": destination,
-            "check_in_date": check_in,
-            "check_out_date": check_out,
+            "location": destination, "check_in_date": check_in, "check_out_date": check_out,
             "options": result.get("accommodation_options", []),
-            "budget_per_night": budget_per_night,
-            "room_type": room_type,
+            "budget_per_night": budget_per_night, "room_type": room_type,
         },
         "messages": result.get("messages", []),
     }
 
 
 def search_attractions_phase1(state: dict) -> dict:
-    """阶段1：只搜索景点，不安排行程"""
+    from datetime import datetime
+
     destination = state.get("destination", DEFAULT_DESTINATION)
     interests = state.get("interests", DEFAULT_INTERESTS)
     budget = state.get("attraction_budget", state.get("total_budget", DEFAULT_TOTAL_BUDGET) * 0.4)
 
+    try:
+        start = datetime.strptime(state.get("start_date", DEFAULT_START_DATE), "%Y-%m-%d")
+        end = datetime.strptime(state.get("end_date", DEFAULT_END_DATE), "%Y-%m-%d")
+        duration = max((end - start).days, 1)
+    except ValueError:
+        duration = 3
+
     search_state = {
-        "location": destination,
-        "interests": interests,
-        "visit_duration": 1,  # 临时值，实际天数在阶段2使用
-        "must_visit": [],
-        "attraction_recommendations": [],
-        "itinerary": None,
-        "messages": [],
-        "interactive_mode": False,
+        "location": destination, "interests": interests, "visit_duration": duration,
+        "must_visit": [], "attraction_recommendations": [],
+        "itinerary": None, "messages": [], "interactive_mode": False,
     }
     result = search_attractions(search_state)
 
     return {
         "attraction_search_result": {
-            "location": destination,
-            "interests": interests,
+            "location": destination, "interests": interests,
             "options": result.get("attraction_recommendations", []),
             "budget": budget,
         },
@@ -339,13 +265,9 @@ def search_attractions_phase1(state: dict) -> dict:
 # ==================== 两阶段工作流：Phase 2 串行选择 ====================
 
 def select_transportation_phase2(state: dict) -> dict:
-    """阶段2：选择交通方案（无依赖，第一个选）"""
     search_result = state.get("transportation_search_result", {})
     if not search_result or not search_result.get("options"):
-        return {
-            "transportation_result": None,
-            "messages": ["⚠️ 交通搜索无结果"],
-        }
+        return {"transportation_result": None, "messages": ["⚠️ 交通搜索无结果"]}
 
     select_state = {
         "origin": search_result.get("origin", DEFAULT_ORIGIN),
@@ -360,37 +282,34 @@ def select_transportation_phase2(state: dict) -> dict:
     result = select_transportation(select_state)
     selected = result.get("selected_transportation")
 
+    if not selected:
+        return {"transportation_result": None, "messages": ["⚠️ 交通方案选择失败"]}
+
     return {
         "transportation_result": {
-            "type": selected.get("type") if selected else None,
-            "name": selected.get("name") if selected else None,
-            "departure_time": selected.get("departure_time") if selected else None,
-            "arrival_time": selected.get("arrival_time") if selected else None,
-            "duration": selected.get("duration") if selected else None,
-            "cost": selected.get("cost") if selected else 0,
-            "ai_reason": selected.get("ai_reason") if selected else None,
+            "type": selected.get("type"),
+            "name": selected.get("name"),
+            "departure_time": selected.get("departure_time"),
+            "arrival_time": selected.get("arrival_time"),
+            "duration": selected.get("duration"),
+            "cost": selected.get("cost", 0),
+            "ai_reason": selected.get("ai_reason"),
         },
         "messages": result.get("messages", []),
     }
 
 
 def select_accommodation_phase2(state: dict) -> dict:
-    """阶段2：选择住宿方案（依赖交通到达时间）"""
     search_result = state.get("accommodation_search_result", {})
     transport_result = state.get("transportation_result", {})
 
     if not search_result or not search_result.get("options"):
-        return {
-            "accommodation_result": None,
-            "messages": ["⚠️ 住宿搜索无结果"],
-        }
+        return {"accommodation_result": None, "messages": ["⚠️ 住宿搜索无结果"]}
 
-    # 根据交通到达时间调整 check_in_date（如果同一天到达）
     check_in = search_result.get("check_in_date", DEFAULT_START_DATE)
     arrival_time = transport_result.get("arrival_time") if transport_result else None
     arrival_info = f" (到达时间: {arrival_time})" if arrival_time else ""
 
-    from datetime import datetime
     try:
         start = datetime.strptime(search_result.get("check_in_date", DEFAULT_START_DATE), "%Y-%m-%d")
         end = datetime.strptime(search_result.get("check_out_date", DEFAULT_END_DATE), "%Y-%m-%d")
@@ -432,17 +351,12 @@ def select_accommodation_phase2(state: dict) -> dict:
 
 
 def select_attractions_phase2(state: dict) -> dict:
-    """阶段2：选择景点并安排行程（依赖住宿位置）"""
     search_result = state.get("attraction_search_result", {})
     accommodation_result = state.get("accommodation_result", {})
 
     if not search_result or not search_result.get("options"):
-        return {
-            "attraction_result": None,
-            "messages": ["⚠️ 景点搜索无结果"],
-        }
+        return {"attraction_result": None, "messages": ["⚠️ 景点搜索无结果"]}
 
-    from datetime import datetime
     try:
         start = datetime.strptime(state.get("start_date", DEFAULT_START_DATE), "%Y-%m-%d")
         end = datetime.strptime(state.get("end_date", DEFAULT_END_DATE), "%Y-%m-%d")
@@ -450,7 +364,6 @@ def select_attractions_phase2(state: dict) -> dict:
     except ValueError:
         duration = 3
 
-    # 住宿位置信息可用于推荐附近景点
     hotel_location = accommodation_result.get("location", "") if accommodation_result else ""
     hotel_info = f" (酒店位置: {hotel_location})" if hotel_location else ""
 
@@ -473,7 +386,5 @@ def select_attractions_phase2(state: dict) -> dict:
             "total_cost": itinerary.get("total_cost", 0) if itinerary else 0,
             "attraction_count": itinerary.get("attraction_count", 0) if itinerary else 0,
         },
-        "messages": [
-            f" 已安排行程{hotel_info}:",
-        ] + result.get("messages", []),
+        "messages": [f" 已安排行程{hotel_info}:"] + result.get("messages", []),
     }

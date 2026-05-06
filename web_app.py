@@ -9,9 +9,9 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 import streamlit as st
 
 # 导入工作流相关模块
-from graph import get_compiled_graph
-from states import TravelPlanningState
-from visualize import get_mermaid_code, generate_html_report, print_ascii_graph
+from travel_planner.graphs.main import get_compiled_graph, get_compiled_two_phase_graph
+from travel_planner.states import TravelPlanningState
+from travel_planner.utils.visualize import get_mermaid_code, generate_html_report, print_ascii_graph
 
 
 # 页面配置
@@ -231,8 +231,8 @@ def save_reports(result, mermaid_code):
 
 def search_transportation_options(origin, destination, budget, preferences):
     """搜索交通方案（不自动选择）"""
-    from nodes import search_transportation
-    from states import TransportationState
+    from travel_planner.nodes.transportation import search_transportation
+    from travel_planner.states import TransportationState
 
     state: TransportationState = {
         "origin": origin,
@@ -251,8 +251,8 @@ def search_transportation_options(origin, destination, budget, preferences):
 
 def search_accommodation_options(location, budget, room_type, check_in, check_out):
     """搜索住宿方案（不自动选择）"""
-    from nodes import search_accommodation
-    from states import AccommodationState
+    from travel_planner.nodes.accommodation import search_accommodation
+    from travel_planner.states import AccommodationState
     from datetime import datetime
 
     # 计算每晚预算
@@ -319,8 +319,8 @@ def search_accommodation_options(location, budget, room_type, check_in, check_ou
 
 def generate_attractions(location, interests, days):
     """生成景点推荐"""
-    from nodes import search_attractions, create_itinerary
-    from states import AttractionState
+    from travel_planner.nodes.attractions import search_attractions, create_itinerary
+    from travel_planner.states import AttractionState
 
     search_state: AttractionState = {
         "location": location,

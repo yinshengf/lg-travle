@@ -48,8 +48,8 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-where = "."
-include = ["*.py"]
+where = ["."]
+include = ["travel_planner*"]
 
 [tool.black]
 line-length = 100
