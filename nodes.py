@@ -2,9 +2,19 @@
 LangGraph 旅行规划工作流 - 节点定义
 支持大模型智能分析
 """
-from typing import Dict, Any, List, Optional
-from datetime import datetime, timedelta
+from typing import Dict, Any
+from datetime import datetime
 
+from config import (
+    DEFAULT_ORIGIN,
+    DEFAULT_DESTINATION,
+    DEFAULT_START_DATE,
+    DEFAULT_END_DATE,
+    DEFAULT_TOTAL_BUDGET,
+    DEFAULT_INTERESTS,
+    DEFAULT_PREFERRED_TRANSPORT,
+    DEFAULT_ROOM_TYPE,
+)
 from states import (
     TravelPlanningState,
     TransportationState,
@@ -15,7 +25,6 @@ from llm import get_llm_instance, call_llm, parse_llm_json_response
 from interactive import (
     display_and_confirm_transportation,
     display_and_confirm_accommodation,
-    display_attraction_summary,
 )
 
 
@@ -57,14 +66,14 @@ def parse_user_request(state: TravelPlanningState) -> Dict[str, Any]:
             parsed = parse_llm_json_response(response)
             if "origin" in parsed or "destination" in parsed:
                 result = {
-                    "origin": parsed.get("origin", state.get("origin", "北京")),
-                    "destination": parsed.get("destination", state.get("destination", "上海")),
-                    "start_date": parsed.get("start_date", state.get("start_date", "2025-05-10")),
-                    "end_date": parsed.get("end_date", state.get("end_date", "2025-05-15")),
-                    "total_budget": float(parsed.get("total_budget", state.get("total_budget", 10000.0))),
-                    "interests": parsed.get("interests", state.get("interests", ["文化", "美食", "购物"])),
-                    "preferred_transport": parsed.get("preferred_transport", state.get("preferred_transport", ["飞机", "高铁"])),
-                    "room_type": parsed.get("room_type", state.get("room_type", "标准间")),
+                    "origin": parsed.get("origin", state.get("origin", DEFAULT_ORIGIN)),
+                    "destination": parsed.get("destination", state.get("destination", DEFAULT_DESTINATION)),
+                    "start_date": parsed.get("start_date", state.get("start_date", DEFAULT_START_DATE)),
+                    "end_date": parsed.get("end_date", state.get("end_date", DEFAULT_END_DATE)),
+                    "total_budget": float(parsed.get("total_budget", state.get("total_budget", DEFAULT_TOTAL_BUDGET))),
+                    "interests": parsed.get("interests", state.get("interests", DEFAULT_INTERESTS)),
+                    "preferred_transport": parsed.get("preferred_transport", state.get("preferred_transport", DEFAULT_PREFERRED_TRANSPORT)),
+                    "room_type": parsed.get("room_type", state.get("room_type", DEFAULT_ROOM_TYPE)),
                     "messages": ["✅ 已通过 AI 解析用户请求"],
                     "current_step": "parse_user_request",
                 }
@@ -74,14 +83,14 @@ def parse_user_request(state: TravelPlanningState) -> Dict[str, Any]:
 
     # 使用默认值或从状态中获取
     result = {
-        "origin": state.get("origin", "北京"),
-        "destination": state.get("destination", "上海"),
-        "start_date": state.get("start_date", "2025-05-10"),
-        "end_date": state.get("end_date", "2025-05-15"),
-        "total_budget": state.get("total_budget", 10000.0),
-        "interests": state.get("interests", ["文化", "美食", "购物"]),
-        "preferred_transport": state.get("preferred_transport", ["飞机", "高铁"]),
-        "room_type": state.get("room_type", "标准间"),
+        "origin": state.get("origin", DEFAULT_ORIGIN),
+        "destination": state.get("destination", DEFAULT_DESTINATION),
+        "start_date": state.get("start_date", DEFAULT_START_DATE),
+        "end_date": state.get("end_date", DEFAULT_END_DATE),
+        "total_budget": state.get("total_budget", DEFAULT_TOTAL_BUDGET),
+        "interests": state.get("interests", DEFAULT_INTERESTS),
+        "preferred_transport": state.get("preferred_transport", DEFAULT_PREFERRED_TRANSPORT),
+        "room_type": state.get("room_type", DEFAULT_ROOM_TYPE),
         "messages": ["✅ 已解析用户请求"],
         "current_step": "parse_user_request",
     }
@@ -156,16 +165,38 @@ def merge_results(state: TravelPlanningState) -> Dict[str, Any]:
 # ==================== 交通规划子图节点 ====================
 
 def search_transportation(state: TransportationState) -> Dict[str, Any]:
-    """搜索交通方案"""
+    """搜索交通方案（支持联网搜索）"""
     print(
         f"[交通子图] 搜索从 {state.get('origin')} 到 {state.get('destination')} 的交通方案")
 
-    origin = state.get("origin", "北京")
-    destination = state.get("destination", "上海")
+    origin = state.get("origin", DEFAULT_ORIGIN)
+    destination = state.get("destination", DEFAULT_DESTINATION)
     budget = state.get("budget", 2000)
-    preferred = state.get("preferred_transport", ["飞机", "高铁"])
+    preferred = state.get("preferred_transport", DEFAULT_PREFERRED_TRANSPORT)
 
-    # 模拟搜索交通方案
+    # 尝试联网搜索
+    try:
+        from search import get_searcher
+        searcher = get_searcher()
+        if searcher:
+            web_options = searcher.search_transportation(origin, destination, preferred)
+            if web_options and len(web_options) > 0:
+                print(f" 联网搜索找到 {len(web_options)} 个交通方案")
+                # 补充缺失字段，确保后续选择节点可用
+                for opt in web_options:
+                    opt.setdefault("departure_time", "未知")
+                    opt.setdefault("arrival_time", "未知")
+                    opt.setdefault("duration", "未知")
+                    opt.setdefault("cost", 0)
+                    opt.setdefault("available", True)
+                return {
+                    "transportation_options": web_options,
+                    "messages": [f" 联网搜索找到 {len(web_options)} 个交通方案"],
+                }
+    except Exception as e:
+        print(f" 联网搜索失败: {e}，使用模拟数据")
+
+    # 备选：使用模拟数据
     options = []
 
     if "飞机" in preferred:
@@ -231,8 +262,8 @@ def select_transportation(state: TransportationState) -> Dict[str, Any]:
 
     options = state.get("transportation_options", [])
     budget = state.get("budget", 2000)
-    origin = state.get("origin", "北京")
-    destination = state.get("destination", "上海")
+    origin = state.get("origin", DEFAULT_ORIGIN)
+    destination = state.get("destination", DEFAULT_DESTINATION)
     interactive = state.get("interactive_mode", False)
     llm = get_llm_instance()
 
@@ -308,8 +339,8 @@ def search_accommodation(state: AccommodationState) -> Dict[str, Any]:
     """搜索住宿方案（支持联网搜索）"""
     print(f"[住宿子图] 搜索 {state.get('location')} 的住宿方案")
 
-    location = state.get("location", "上海")
-    room_type = state.get("room_type", "标准间")
+    location = state.get("location", DEFAULT_DESTINATION)
+    room_type = state.get("room_type", DEFAULT_ROOM_TYPE)
     budget = state.get("budget_per_night", 500)
 
     # 尝试联网搜索
@@ -374,10 +405,10 @@ def select_accommodation(state: AccommodationState) -> Dict[str, Any]:
 
     options = state.get("accommodation_options", [])
     budget = state.get("budget_per_night", 500)
-    check_in = state.get("check_in_date", "2025-05-10")
-    check_out = state.get("check_out_date", "2025-05-15")
-    location = state.get("location", "上海")
-    room_type = state.get("room_type", "标准间")
+    check_in = state.get("check_in_date", DEFAULT_START_DATE)
+    check_out = state.get("check_out_date", DEFAULT_END_DATE)
+    location = state.get("location", DEFAULT_DESTINATION)
+    room_type = state.get("room_type", DEFAULT_ROOM_TYPE)
     interactive = state.get("interactive_mode", False)
     llm = get_llm_instance()
 
@@ -386,7 +417,7 @@ def select_accommodation(state: AccommodationState) -> Dict[str, Any]:
         start = datetime.strptime(check_in, "%Y-%m-%d")
         end = datetime.strptime(check_out, "%Y-%m-%d")
         nights = (end - start).days
-    except:
+    except ValueError:
         nights = 5
 
     if not options:
@@ -465,8 +496,8 @@ def search_attractions(state: AttractionState) -> Dict[str, Any]:
     """搜索景点（支持联网搜索）"""
     print(f"[景点子图] 搜索 {state.get('location')} 的景点")
 
-    location = state.get("location", "上海")
-    interests = state.get("interests", ["文化", "美食", "购物"])
+    location = state.get("location", DEFAULT_DESTINATION)
+    interests = state.get("interests", DEFAULT_INTERESTS)
 
     # 尝试联网搜索
     try:
@@ -560,7 +591,7 @@ def create_itinerary(state: AttractionState) -> Dict[str, Any]:
     duration = state.get("visit_duration", 3)
     must_visit = state.get("must_visit", [])
     interests = state.get("interests", [])
-    location = state.get("location", "上海")
+    location = state.get("location", DEFAULT_DESTINATION)
     llm = get_llm_instance()
 
     # 如果有 LLM，使用 AI 智能安排行程

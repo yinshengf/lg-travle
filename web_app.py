@@ -2,10 +2,11 @@
 旅行规划工作流 Web 应用
 使用 Streamlit 构建交互式界面
 """
+import sys
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 import streamlit as st
-import os
-from datetime import datetime
 
 # 导入工作流相关模块
 from graph import get_compiled_graph
@@ -79,7 +80,7 @@ def initialize_session_state():
         st.session_state.attraction_result = None
 
 
-def run_workflow(origin, destination, budget, preferences, days, start_date, end_date, room_type="标准间"):
+def run_workflow(origin, destination, budget, preferences, start_date, end_date, room_type="标准间"):
     """运行旅行规划工作流"""
     try:
         # 解析偏好（格式: "高铁,四星级,自然景观,历史文化"）
@@ -197,7 +198,7 @@ def display_result(result):
                   delta=f"{(remaining/budget*100 if budget > 0 else 0):.1f}%")
 
 
-def display_workflow_visualization(result):
+def display_workflow_visualization():
     """显示工作流可视化"""
     st.markdown("---")
     st.markdown("### 📊 工作流可视化")
@@ -261,7 +262,7 @@ def search_accommodation_options(location, budget, room_type, check_in, check_ou
         nights = (check_out_date - check_in_date).days
         if nights <= 0:
             nights = 1
-    except:
+    except ValueError:
         nights = 1
 
     budget_per_night = (budget * 0.3) / nights  # 住宿占总预算30%
@@ -404,17 +405,25 @@ def main():
             col1, col2 = st.columns(2)
             with col1:
                 origin = st.text_input("出发地", value="北京")
-                days = st.number_input(
-                    "旅行天数", min_value=1, max_value=30, value=3, key="days_input")
-                check_in = st.date_input("出发日期", value=today, help="入住日期")
             with col2:
                 destination = st.text_input("目的地", value="镇江")
+
+            col3, col4 = st.columns(2)
+            with col3:
+                days = st.number_input(
+                    "旅行天数", min_value=1, max_value=30, value=3, key="days_input")
+            with col4:
+                budget = st.number_input(
+                    "预算（元）", min_value=1000, max_value=100000, value=5000, step=500)
+
+            col5, col6 = st.columns(2)
+            with col5:
+                check_in = st.date_input("出发日期", value=today, help="入住日期")
+            with col6:
                 default_check_out = today + timedelta(days=days)
                 check_out = st.date_input(
                     "返回日期", value=default_check_out, help=f"离店日期（建议{days}天后）")
 
-            budget = st.number_input(
-                "预算（元）", min_value=1000, max_value=100000, value=5000, step=500)
             preferences = st.text_input("偏好（逗号分隔）", value="高铁,四星级,自然景观,历史文化")
             room_type = st.selectbox("房型", ["标准间", "大床房", "豪华套房", "青旅床位"])
 
@@ -464,55 +473,70 @@ def main():
                 cost_str = f"¥{cost}" if isinstance(
                     cost, (int, float)) else "N/A"
 
+                is_selected = st.session_state.selected_transport == opt
+
                 with st.container():
+                    if is_selected:
+                        st.markdown(
+                            '<div style="border: 2px solid #27ae60; border-radius: 8px; padding: 10px; margin-bottom: 8px; background: #f0fff4;">',
+                            unsafe_allow_html=True)
+                    else:
+                        st.markdown(
+                            '<div style="border: 1px solid #e0e0e0; border-radius: 8px; padding: 10px; margin-bottom: 8px;">',
+                            unsafe_allow_html=True)
+
                     col1, col2 = st.columns([3, 1])
                     with col1:
+                        label = "✅ " if is_selected else ""
                         st.markdown(f"""
-                        **{i+1}. {opt.get('type', '未知')} - {opt.get('name', '未知')}**
+                        **{label}{i+1}. {opt.get('type', '未知')} - {opt.get('name', '未知')}**
                         - 时间: {opt.get('departure_time', '未知')} → {opt.get('arrival_time', '未知')}
                         - 费用: {cost_str}
                         """)
                     with col2:
-                        if st.button(f"选择方案 {i+1}", key=f"transport_{i}", use_container_width=True):
+                        if is_selected:
+                            st.success("已选", icon="✅")
+                        elif st.button(f"选择方案 {i+1}", key=f"transport_{i}", use_container_width=True):
                             st.session_state.selected_transport = opt
-                            st.success(f"✅ 已选择: {opt.get('name', '')}")
-                            st.rerun()  # 重新渲染以显示"确认并继续"按钮
+                            st.rerun()
+
+                    st.markdown('</div>', unsafe_allow_html=True)
 
             # 搜索住宿方案（提前搜索）
             if st.session_state.selected_transport:
                 if st.button("确认并继续 →", type="primary", use_container_width=True):
-                    print(f"\n{'='*60}")
-                    print(f"🔍 开始搜索住宿方案...")
-                    print(f"目的地: {user_input['destination']}")
-                    print(f"预算: {user_input['budget']}")
-                    print(f"房型: {user_input['room_type']}")
-                    print(f"入住: {user_input['check_in']}")
-                    print(f"离店: {user_input['check_out']}")
-                    print(f"{'='*60}\n")
+                    with st.spinner("🔍 正在搜索住宿方案，请稍候..."):
+                        try:
+                            print(f"\n{'='*60}")
+                            print(f"🔍 开始搜索住宿方案...")
+                            print(f"目的地: {user_input['destination']}")
+                            print(f"预算: {user_input['budget']}")
+                            print(f"房型: {user_input['room_type']}")
+                            print(f"入住: {user_input['check_in']}")
+                            print(f"离店: {user_input['check_out']}")
+                            print(f"{'='*60}\n")
 
-                    try:
-                        accommodation_options = search_accommodation_options(
-                            user_input["destination"],
-                            user_input["budget"],
-                            user_input["room_type"],
-                            user_input["check_in"],
-                            user_input["check_out"]
-                        )
+                            accommodation_options = search_accommodation_options(
+                                user_input["destination"],
+                                user_input["budget"],
+                                user_input["room_type"],
+                                user_input["check_in"],
+                                user_input["check_out"]
+                            )
 
-                        print(
-                            f"\n✅ 搜索完成，找到 {len(accommodation_options)} 个住宿方案")
-                        if accommodation_options:
-                            for i, opt in enumerate(accommodation_options):
-                                print(
-                                    f"  [{i+1}] {opt.get('name', '未知')} - ¥{opt.get('price_per_night', '?')}/晚")
+                            print(
+                                f"\n✅ 搜索完成，找到 {len(accommodation_options)} 个住宿方案")
+                            if accommodation_options:
+                                for i, opt in enumerate(accommodation_options):
+                                    print(
+                                        f"  [{i+1}] {opt.get('name', '未知')} - ¥{opt.get('price_per_night', '?')}/晚")
 
-                        st.session_state.accommodation_options = accommodation_options
-                    except Exception as e:
-                        print(f"\n❌ 住宿搜索异常: {e}")
-                        import traceback
-                        traceback.print_exc()
-                        # 即使出错也设置一个默认值
-                        st.session_state.accommodation_options = []
+                            st.session_state.accommodation_options = accommodation_options
+                        except Exception as e:
+                            print(f"\n❌ 住宿搜索异常: {e}")
+                            import traceback
+                            traceback.print_exc()
+                            st.session_state.accommodation_options = []
 
                     st.session_state.step = 'accommodation'
                     st.rerun()
@@ -539,7 +563,7 @@ def main():
                 check_out = datetime.strptime(
                     user_input["check_out"], "%Y-%m-%d")
                 nights = (check_out - check_in).days
-            except:
+            except ValueError:
                 nights = user_input["days"]
 
             # 展示方案
@@ -552,23 +576,38 @@ def main():
                 total_str = f"¥{total}" if isinstance(
                     total, (int, float)) else "N/A"
 
+                is_selected = st.session_state.selected_accommodation == opt
+
                 with st.container():
+                    if is_selected:
+                        st.markdown(
+                            '<div style="border: 2px solid #27ae60; border-radius: 8px; padding: 10px; margin-bottom: 8px; background: #f0fff4;">',
+                            unsafe_allow_html=True)
+                    else:
+                        st.markdown(
+                            '<div style="border: 1px solid #e0e0e0; border-radius: 8px; padding: 10px; margin-bottom: 8px;">',
+                            unsafe_allow_html=True)
+
                     col1, col2 = st.columns([3, 1])
                     with col1:
+                        label = "✅ " if is_selected else ""
                         st.markdown(f"""
-                        **{i+1}. {opt.get('name', '未知')}**
+                        **{label}{i+1}. {opt.get('name', '未知')}**
                         - 类型: {opt.get('type', '未知')} | 评分: {opt.get('rating', '未知')}
                         - 价格: {price_str} | {nights}晚总计: {total_str}
                         - 位置: {opt.get('location', '未知')}
                         """)
                     with col2:
-                        if st.button(f"选择方案 {i+1}", key=f"accommodation_{i}", use_container_width=True):
+                        if is_selected:
+                            st.success("已选", icon="✅")
+                        elif st.button(f"选择方案 {i+1}", key=f"accommodation_{i}", use_container_width=True):
                             opt["nights"] = nights
                             opt["total_cost"] = total if isinstance(
                                 total, (int, float)) else 0
                             st.session_state.selected_accommodation = opt
-                            st.success(f"✅ 已选择: {opt.get('name', '')}")
-                            st.rerun()  # 重新渲染以显示"确认并继续"按钮
+                            st.rerun()
+
+                    st.markdown('</div>', unsafe_allow_html=True)
 
             if st.button("确认并继续 →", type="primary", use_container_width=True):
                 if st.session_state.selected_accommodation:
@@ -695,22 +734,45 @@ def main():
 
         # 操作按钮
         st.markdown("---")
+
+        # 先构建报告内容（无论是否点击按钮都准备，以便下载按钮可用）
+        report_result = {
+            "origin": user_input['origin'],
+            "destination": user_input['destination'],
+            "start_date": user_input['check_in'],
+            "end_date": user_input['check_out'],
+            "total_budget": user_input['budget'],
+            "final_plan": {
+                "trip_overview": {
+                    "origin": user_input['origin'],
+                    "destination": user_input['destination'],
+                    "start_date": user_input['check_in'],
+                    "end_date": user_input['check_out'],
+                    "total_budget": user_input['budget'],
+                },
+                "transportation": selected_transport,
+                "accommodation": selected_accommodation,
+                "attractions": attraction_result,
+                "total_estimated_cost": total_cost
+            },
+            "budget": user_input['budget']
+        }
+        mermaid_code = get_mermaid_code()
+        report_html = generate_html_report(mermaid_code, report_result, "travel_report.html")
+
         col1, col2 = st.columns(2)
         with col1:
-            if st.button("💾 保存 HTML 报告", use_container_width=True):
-                # 构建结果对象用于生成报告
-                result = {
-                    "final_plan": {
-                        "transportation": selected_transport,
-                        "accommodation": selected_accommodation,
-                        "attractions": attraction_result,
-                        "total_cost": total_cost
-                    },
-                    "budget": user_input['budget']
-                }
-                mermaid_code = get_mermaid_code()
-                html_path = save_reports(result, mermaid_code)
-                st.success(f"✅ 报告已保存至: {html_path}")
+            st.success("✅ 旅行规划完成！")
+            # 读取生成的 HTML 内容供下载
+            with open(report_html, "r", encoding="utf-8") as f:
+                html_content = f.read()
+            st.download_button(
+                label="💾 下载 HTML 报告",
+                data=html_content,
+                file_name="travel_report.html",
+                mime="text/html",
+                use_container_width=True,
+            )
 
         with col2:
             if st.button("🔄 重新规划", use_container_width=True):
@@ -733,7 +795,7 @@ def main():
         display_result(st.session_state.workflow_result)
 
         # 可视化
-        display_workflow_visualization(st.session_state.workflow_result)
+        display_workflow_visualization()
 
         # 保存报告
         col1, col2 = st.columns(2)

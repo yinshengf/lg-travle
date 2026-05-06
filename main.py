@@ -1,12 +1,22 @@
 """
 LangGraph 旅行规划工作流 - 主程序入口
 """
+import sys
+import io
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 import os
 from dotenv import load_dotenv
 
 from states import TravelPlanningState
 from graph import get_compiled_graph, get_mermaid_diagram
 from visualize import visualize_workflow, save_mermaid_file, generate_html_report, print_ascii_graph, get_mermaid_code
+from config import (
+    DEFAULT_ORIGIN, DEFAULT_DESTINATION, DEFAULT_START_DATE, DEFAULT_END_DATE,
+    DEFAULT_TOTAL_BUDGET, DEFAULT_INTERESTS, DEFAULT_PREFERRED_TRANSPORT, DEFAULT_ROOM_TYPE,
+    DEMO_ORIGIN, DEMO_DESTINATION, DEMO_BUDGET,
+)
 
 
 def print_separator(title: str = ""):
@@ -88,23 +98,23 @@ def run_interactive_mode():
     print("欢迎使用旅行规划助手！请提供您的旅行需求。\n")
 
     # 收集用户输入
-    origin = input("请输入出发地 (默认: 北京): ").strip() or "北京"
-    destination = input("请输入目的地 (默认: 上海): ").strip() or "上海"
-    start_date = input("请输入出发日期 (默认: 2025-05-10): ").strip() or "2025-05-10"
-    end_date = input("请输入返回日期 (默认: 2025-05-15): ").strip() or "2025-05-15"
+    origin = input(f"请输入出发地 (默认: {DEFAULT_ORIGIN}): ").strip() or DEFAULT_ORIGIN
+    destination = input(f"请输入目的地 (默认: {DEFAULT_DESTINATION}): ").strip() or DEFAULT_DESTINATION
+    start_date = input(f"请输入出发日期 (默认: {DEFAULT_START_DATE}): ").strip() or DEFAULT_START_DATE
+    end_date = input(f"请输入返回日期 (默认: {DEFAULT_END_DATE}): ").strip() or DEFAULT_END_DATE
 
-    budget_input = input("请输入总预算 (默认: 10000): ").strip()
-    total_budget = float(budget_input) if budget_input else 10000.0
+    budget_input = input(f"请输入总预算 (默认: {DEFAULT_TOTAL_BUDGET:.0f}): ").strip()
+    total_budget = float(budget_input) if budget_input else DEFAULT_TOTAL_BUDGET
 
-    interests_input = input("请输入兴趣爱好 (用逗号分隔, 默认: 文化,美食,购物): ").strip()
+    interests_input = input(f"请输入兴趣爱好 (用逗号分隔, 默认: {','.join(DEFAULT_INTERESTS)}): ").strip()
     interests = [i.strip() for i in interests_input.split(
-        ",")] if interests_input else ["文化", "美食", "购物"]
+        ",")] if interests_input else DEFAULT_INTERESTS
 
-    transport_input = input("请输入偏好的交通方式 (用逗号分隔, 默认: 飞机,高铁): ").strip()
+    transport_input = input(f"请输入偏好的交通方式 (用逗号分隔, 默认: {','.join(DEFAULT_PREFERRED_TRANSPORT)}): ").strip()
     preferred_transport = [t.strip() for t in transport_input.split(
-        ",")] if transport_input else ["飞机", "高铁"]
+        ",")] if transport_input else DEFAULT_PREFERRED_TRANSPORT
 
-    room_type = input("请输入房型 (默认: 标准间): ").strip() or "标准间"
+    room_type = input(f"请输入房型 (默认: {DEFAULT_ROOM_TYPE}): ").strip() or DEFAULT_ROOM_TYPE
 
     # 构建初始状态
     initial_state: TravelPlanningState = {
@@ -138,15 +148,15 @@ def run_demo_mode():
 
     # 演示用的初始状态
     initial_state: TravelPlanningState = {
-        "user_request": "从上海到镇江的旅行",
-        "origin": "上海",
-        "destination": "镇江",
-        "start_date": "2025-05-10",
-        "end_date": "2025-05-15",
-        "total_budget": 2000.0,
-        "interests": ["文化", "美食", "购物"],
-        "preferred_transport": ["飞机", "高铁"],
-        "room_type": "标准间",
+        "user_request": f"从{DEMO_ORIGIN}到{DEMO_DESTINATION}的旅行",
+        "origin": DEMO_ORIGIN,
+        "destination": DEMO_DESTINATION,
+        "start_date": DEFAULT_START_DATE,
+        "end_date": DEFAULT_END_DATE,
+        "total_budget": DEMO_BUDGET,
+        "interests": DEFAULT_INTERESTS,
+        "preferred_transport": DEFAULT_PREFERRED_TRANSPORT,
+        "room_type": DEFAULT_ROOM_TYPE,
         "needs_transportation": True,
         "needs_accommodation": True,
         "needs_attractions": True,

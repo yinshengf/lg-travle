@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [
-    {name = "Your Name", email = "your@email.com"}
+    {name = "fangys"}
 ]
 keywords = ["langgraph", "langchain", "travel", "planning", "agent", "workflow"]
 classifiers = [
@@ -61,6 +61,6 @@ select = ["E", "F", "W", "I"]
 ignore = ["E501"]
 
 [project.urls]
-Homepage = "https://github.com/yourname/travel-planning-workflow"
-Documentation = "https://github.com/yourname/travel-planning-workflow#readme"
-Repository = "https://github.com/yourname/travel-planning-workflow"
+Homepage = "https://github.com/fangys/travel-planning-workflow"
+Documentation = "https://github.com/fangys/travel-planning-workflow#readme"
+Repository = "https://github.com/fangys/travel-planning-workflow"

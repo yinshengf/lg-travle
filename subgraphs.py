@@ -2,6 +2,10 @@
 LangGraph 旅行规划工作流 - 子图定义
 包含三个子图：交通规划、住宿规划、景点规划
 """
+import sys
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 from typing import TypedDict
 
 from langgraph.graph import StateGraph, START, END
@@ -18,6 +22,10 @@ from nodes import (
     select_accommodation,
     search_attractions,
     create_itinerary,
+)
+from config import (
+    DEFAULT_ORIGIN, DEFAULT_DESTINATION, DEFAULT_START_DATE, DEFAULT_END_DATE,
+    DEFAULT_TOTAL_BUDGET, DEFAULT_INTERESTS, DEFAULT_PREFERRED_TRANSPORT, DEFAULT_ROOM_TYPE,
 )
 
 
@@ -120,14 +128,14 @@ def run_transportation_subgraph(state: dict) -> dict:
 
     # 从主状态构建子图输入状态
     subgraph_input: TransportationState = {
-        "origin": state.get("origin", "北京"),
-        "destination": state.get("destination", "上海"),
-        "budget": state.get("total_budget", 10000) * 0.2,  # 交通预算占总预算的20%
-        "preferred_transport": state.get("preferred_transport", ["飞机", "高铁"]),
+        "origin": state.get("origin", DEFAULT_ORIGIN),
+        "destination": state.get("destination", DEFAULT_DESTINATION),
+        "budget": state.get("total_budget", DEFAULT_TOTAL_BUDGET) * 0.2,
+        "preferred_transport": state.get("preferred_transport", DEFAULT_PREFERRED_TRANSPORT),
         "transportation_options": [],
         "selected_transportation": None,
         "messages": [],
-        "interactive_mode": state.get("interactive_mode", False),  # 传递交互模式标志
+        "interactive_mode": state.get("interactive_mode", False),
     }
 
     # 运行子图
@@ -155,15 +163,15 @@ def run_accommodation_subgraph(state: dict) -> dict:
 
     # 从主状态构建子图输入状态
     subgraph_input: AccommodationState = {
-        "location": state.get("destination", "上海"),
-        "check_in_date": state.get("start_date", "2025-05-10"),
-        "check_out_date": state.get("end_date", "2025-05-15"),
-        "budget_per_night": state.get("total_budget", 10000) * 0.15,  # 每晚住宿预算
-        "room_type": state.get("room_type", "标准间"),
+        "location": state.get("destination", DEFAULT_DESTINATION),
+        "check_in_date": state.get("start_date", DEFAULT_START_DATE),
+        "check_out_date": state.get("end_date", DEFAULT_END_DATE),
+        "budget_per_night": state.get("total_budget", DEFAULT_TOTAL_BUDGET) * 0.15,
+        "room_type": state.get("room_type", DEFAULT_ROOM_TYPE),
         "accommodation_options": [],
         "selected_accommodation": None,
         "messages": [],
-        "interactive_mode": state.get("interactive_mode", False),  # 传递交互模式标志
+        "interactive_mode": state.get("interactive_mode", False),
     }
 
     # 运行子图
@@ -195,22 +203,23 @@ def run_attraction_subgraph(state: dict) -> dict:
     # 计算游玩天数
     try:
         start = datetime.strptime(
-            state.get("start_date", "2025-05-10"), "%Y-%m-%d")
+            state.get("start_date", DEFAULT_START_DATE), "%Y-%m-%d")
         end = datetime.strptime(
-            state.get("end_date", "2025-05-15"), "%Y-%m-%d")
+            state.get("end_date", DEFAULT_END_DATE), "%Y-%m-%d")
         duration = (end - start).days
-    except:
+    except ValueError:
         duration = 5
 
     # 从主状态构建子图输入状态
     subgraph_input: AttractionState = {
-        "location": state.get("destination", "上海"),
-        "interests": state.get("interests", ["文化", "美食", "购物"]),
+        "location": state.get("destination", DEFAULT_DESTINATION),
+        "interests": state.get("interests", DEFAULT_INTERESTS),
         "visit_duration": duration,
         "must_visit": [],
         "attraction_recommendations": [],
         "itinerary": None,
         "messages": [],
+        "interactive_mode": state.get("interactive_mode", False),
     }
 
     # 运行子图

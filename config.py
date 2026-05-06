@@ -1,0 +1,24 @@
+"""
+LangGraph 旅行规划工作流 - 默认配置
+"""
+
+# 日期默认值
+DEFAULT_START_DATE = "2025-05-10"
+DEFAULT_END_DATE = "2025-05-15"
+
+# 城市默认值
+DEFAULT_ORIGIN = "北京"
+DEFAULT_DESTINATION = "上海"
+
+# 预算默认值
+DEFAULT_TOTAL_BUDGET = 10000.0
+
+# 偏好默认值
+DEFAULT_INTERESTS = ["文化", "美食", "购物"]
+DEFAULT_PREFERRED_TRANSPORT = ["飞机", "高铁"]
+DEFAULT_ROOM_TYPE = "标准间"
+
+# 演示场景
+DEMO_ORIGIN = "上海"
+DEMO_DESTINATION = "镇江"
+DEMO_BUDGET = 2000.0

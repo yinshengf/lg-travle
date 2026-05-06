@@ -472,7 +472,7 @@ def generate_html_report(
             </div>
             <div class="overview-item">
                 <strong>预算</strong><br>
-                <span>¥{trip_overview.get('total_budget', execution_result.get('total_budget', 0))}</span>
+                <span>¥{trip_overview.get('total_budget', execution_result.get('total_budget', execution_result.get('budget', 0)))}</span>
             </div>
         </div>
         
