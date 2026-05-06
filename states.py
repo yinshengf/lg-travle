@@ -72,6 +72,16 @@ class TravelPlanningState(TypedDict):
     accommodation_result: Optional[dict]  # 住宿规划结果
     attraction_result: Optional[dict]  # 景点规划结果
 
+    # 搜索阶段中间结果（两阶段工作流）
+    transportation_search_result: Optional[dict]  # 交通搜索结果（含 options 列表）
+    accommodation_search_result: Optional[dict]  # 住宿搜索结果
+    attraction_search_result: Optional[dict]  # 景点搜索结果
+
+    # 动态预算分配（两阶段工作流）
+    transport_budget: Optional[float]  # 交通预算
+    hotel_budget_per_night: Optional[float]  # 每晚住宿预算
+    attraction_budget: Optional[float]  # 景点预算
+
     # 最终结果
     final_plan: Optional[dict]  # 最终旅行计划
     messages: Annotated[List[str], add]  # 消息日志

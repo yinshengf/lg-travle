@@ -12,7 +12,14 @@ from subgraphs import (
     run_transportation_subgraph,
     run_accommodation_subgraph,
     run_attraction_subgraph,
+    search_transportation_phase1,
+    search_accommodation_phase1,
+    search_attractions_phase1,
+    select_transportation_phase2,
+    select_accommodation_phase2,
+    select_attractions_phase2,
 )
+from nodes import allocate_budget
 
 
 # ==================== 条件路由函数 ====================
@@ -142,6 +149,74 @@ def get_compiled_graph():
 def get_compiled_graph_sequential():
     """获取编译后的旅行规划图（顺序版本）"""
     return create_travel_planning_graph().compile()
+
+
+# ==================== 两阶段工作流 ====================
+
+def create_two_phase_graph() -> StateGraph:
+    """创建两阶段旅行规划图
+
+    Phase 1（并行搜索）：
+        parse_user_request → analyze_requirements → allocate_budget
+                                              ↙        ↓         ↘
+                                    search_transport  search_accommodation  search_attractions
+
+    Phase 2（串行选择，有依赖）：
+        select_transportation → select_accommodation → select_attractions → merge_results → END
+
+    优势：
+    - 搜索阶段保持并行（I/O 密集型：网络搜索 + LLM 调用）
+    - 选择阶段串行化，后续选择可以引用前面的结果
+    - 动态预算分配根据行程天数调整比例
+    """
+    graph = StateGraph(TravelPlanningState)
+
+    # Phase 1 节点
+    graph.add_node("parse_user_request", parse_user_request)
+    graph.add_node("analyze_requirements", analyze_requirements)
+    graph.add_node("allocate_budget", allocate_budget)
+    graph.add_node("search_transportation", search_transportation_phase1)
+    graph.add_node("search_accommodation", search_accommodation_phase1)
+    graph.add_node("search_attractions", search_attractions_phase1)
+
+    # Phase 2 节点
+    graph.add_node("select_transportation", select_transportation_phase2)
+    graph.add_node("select_accommodation", select_accommodation_phase2)
+    graph.add_node("select_attractions", select_attractions_phase2)
+    graph.add_node("merge_results", merge_results)
+
+    # Phase 1: 解析 → 分析 → 预算分配
+    graph.add_edge(START, "parse_user_request")
+    graph.add_edge("parse_user_request", "analyze_requirements")
+    graph.add_edge("analyze_requirements", "allocate_budget")
+
+    # Phase 1: 预算分配后并行搜索
+    graph.add_edge("allocate_budget", "search_transportation")
+    graph.add_edge("allocate_budget", "search_accommodation")
+    graph.add_edge("allocate_budget", "search_attractions")
+
+    # Phase 2: 串行选择（有依赖关系）
+    # 交通选择无依赖，可以最先选
+    graph.add_edge("search_transportation", "select_transportation")
+
+    # 住宿选择依赖交通（到达时间影响 check-in）
+    graph.add_edge("search_accommodation", "select_accommodation")
+    graph.add_edge("select_transportation", "select_accommodation")
+
+    # 景点选择依赖住宿（酒店位置影响路线）
+    graph.add_edge("search_attractions", "select_attractions")
+    graph.add_edge("select_accommodation", "select_attractions")
+
+    # 汇聚到合并
+    graph.add_edge("select_attractions", "merge_results")
+    graph.add_edge("merge_results", END)
+
+    return graph
+
+
+def get_compiled_two_phase_graph():
+    """获取编译后的两阶段旅行规划图"""
+    return create_two_phase_graph().compile()
 
 
 # ==================== 图可视化 ====================

@@ -125,6 +125,55 @@ def analyze_requirements(state: TravelPlanningState) -> Dict[str, Any]:
     }
 
 
+def allocate_budget(state: TravelPlanningState) -> Dict[str, Any]:
+    """动态分配预算（两阶段工作流）
+
+    根据行程天数调整预算比例：
+    - 短途（≤2天）：交通占25%，住宿占25%，景点占50%
+    - 中途（3-5天）：交通占20%，住宿占40%，景点占40%
+    - 长途（>5天）：交通占15%，住宿占55%，景点占30%
+    """
+    from datetime import datetime
+
+    print(f"[当前步骤] 动态分配预算")
+
+    total = state.get("total_budget", DEFAULT_TOTAL_BUDGET)
+
+    # 计算天数
+    try:
+        start = datetime.strptime(state.get("start_date", DEFAULT_START_DATE), "%Y-%m-%d")
+        end = datetime.strptime(state.get("end_date", DEFAULT_END_DATE), "%Y-%m-%d")
+        duration = max((end - start).days, 1)
+    except ValueError:
+        duration = 3
+
+    # 根据天数分配比例
+    if duration <= 2:
+        trans_pct, hotel_pct, attr_pct = 0.25, 0.25, 0.50
+    elif duration <= 5:
+        trans_pct, hotel_pct, attr_pct = 0.20, 0.40, 0.40
+    else:
+        trans_pct, hotel_pct, attr_pct = 0.15, 0.55, 0.30
+
+    transport_budget = total * trans_pct
+    hotel_total = total * hotel_pct
+    hotel_budget_per_night = hotel_total / duration
+    attraction_budget = total * attr_pct
+
+    return {
+        "transport_budget": transport_budget,
+        "hotel_budget_per_night": hotel_budget_per_night,
+        "attraction_budget": attraction_budget,
+        "messages": [
+            f"💰 预算分配完成（{duration}天行程）:",
+            f"   - 交通: ¥{transport_budget:.0f} ({trans_pct*100:.0f}%)",
+            f"   - 住宿: ¥{hotel_total:.0f} ({hotel_pct*100:.0f}%) = ¥{hotel_budget_per_night:.0f}/晚",
+            f"   - 景点: ¥{attraction_budget:.0f} ({attr_pct*100:.0f}%)",
+        ],
+        "current_step": "allocate_budget",
+    }
+
+
 def merge_results(state: TravelPlanningState) -> Dict[str, Any]:
     """合并各子图结果，生成最终旅行计划"""
     print(f"[当前步骤] 合并规划结果")

@@ -10,7 +10,7 @@ import os
 from dotenv import load_dotenv
 
 from states import TravelPlanningState
-from graph import get_compiled_graph, get_mermaid_diagram
+from graph import get_compiled_graph, get_compiled_two_phase_graph, get_mermaid_diagram
 from visualize import visualize_workflow, save_mermaid_file, generate_html_report, print_ascii_graph, get_mermaid_code
 from config import (
     DEFAULT_ORIGIN, DEFAULT_DESTINATION, DEFAULT_START_DATE, DEFAULT_END_DATE,
@@ -133,6 +133,12 @@ def run_interactive_mode():
         "transportation_result": None,
         "accommodation_result": None,
         "attraction_result": None,
+        "transportation_search_result": None,
+        "accommodation_search_result": None,
+        "attraction_search_result": None,
+        "transport_budget": None,
+        "hotel_budget_per_night": None,
+        "attraction_budget": None,
         "final_plan": None,
         "messages": [],
         "current_step": "",
@@ -163,6 +169,12 @@ def run_demo_mode():
         "transportation_result": None,
         "accommodation_result": None,
         "attraction_result": None,
+        "transportation_search_result": None,
+        "accommodation_search_result": None,
+        "attraction_search_result": None,
+        "transport_budget": None,
+        "hotel_budget_per_night": None,
+        "attraction_budget": None,
         "final_plan": None,
         "messages": [],
         "current_step": "",
@@ -196,8 +208,8 @@ def main():
 
     print_separator("开始规划")
 
-    # 编译并运行工作流
-    graph = get_compiled_graph()
+    # 使用两阶段工作流：并行搜索 + 串行选择
+    graph = get_compiled_two_phase_graph()
 
     # 流式执行，打印每个节点的输出
     print("📊 工作流执行过程:\n")
