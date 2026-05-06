@@ -192,16 +192,13 @@ def main():
     # 流式执行，打印每个节点的输出
     print("📊 工作流执行过程:\n")
 
-    for event in graph.stream(initial_state):
-        for node_name, node_output in event.items():
-            print(f"\n📍 节点 [{node_name}] 执行完成")
-            if "messages" in node_output:
-                for msg in node_output.get("messages", []):
-                    if msg:
-                        print(f"   {msg}")
-
-    # 获取最终状态
-    final_state = graph.invoke(initial_state)
+    final_state = initial_state
+    for event in graph.stream(initial_state, stream_mode="values"):
+        final_state = event
+        # stream_mode="values" 返回完整状态，不区分节点
+        for msg in final_state.get("messages", []):
+            if msg:
+                print(f"   {msg}")
 
     # 打印旅行计划摘要
     print_plan_summary(final_state)

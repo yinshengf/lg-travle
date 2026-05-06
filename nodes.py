@@ -4,8 +4,6 @@ LangGraph 旅行规划工作流 - 节点定义
 """
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timedelta
-import json
-import re
 
 from states import (
     TravelPlanningState,
@@ -13,7 +11,7 @@ from states import (
     AccommodationState,
     AttractionState,
 )
-from llm import get_llm_instance, call_llm
+from llm import get_llm_instance, call_llm, parse_llm_json_response
 from interactive import (
     display_and_confirm_transportation,
     display_and_confirm_accommodation,
@@ -56,16 +54,8 @@ def parse_user_request(state: TravelPlanningState) -> Dict[str, Any]:
 
         try:
             response = call_llm(user_request, system_prompt)
-            # 清理响应并提取 JSON
-            response = response.strip()
-            # 移除可能的 markdown 代码块标记
-            if response.startswith("```"):
-                response = re.sub(r'^```(?:json)?\s*', '', response)
-                response = re.sub(r'\s*```$', '', response)
-            # 提取 JSON
-            json_match = re.search(r'\{[^{}]*\}', response)
-            if json_match:
-                parsed = json.loads(json_match.group())
+            parsed = parse_llm_json_response(response)
+            if "origin" in parsed or "destination" in parsed:
                 result = {
                     "origin": parsed.get("origin", state.get("origin", "北京")),
                     "destination": parsed.get("destination", state.get("destination", "上海")),
@@ -287,13 +277,8 @@ selected_index 是方案索引（从 0 开始），reason 是一句话说明选�
 
         try:
             response = call_llm(prompt, system_prompt)
-            response = response.strip()
-            if response.startswith("```"):
-                response = re.sub(r'^```(?:json)?\s*', '', response)
-                response = re.sub(r'\s*```$', '', response)
-            json_match = re.search(r'\{[^{}]*\}', response)
-            if json_match:
-                result = json.loads(json_match.group())
+            result = parse_llm_json_response(response)
+            if "selected_index" in result:
                 ai_selected_idx = result.get("selected_index", 0)
                 ai_reason = result.get("reason", "AI 推荐")
         except Exception as e:
@@ -446,13 +431,8 @@ selected_index 是方案索引（从 0 开始），reason 是一句话说明选�
 
         try:
             response = call_llm(prompt, system_prompt)
-            response = response.strip()
-            if response.startswith("```"):
-                response = re.sub(r'^```(?:json)?\s*', '', response)
-                response = re.sub(r'\s*```$', '', response)
-            json_match = re.search(r'\{[^{}]*\}', response)
-            if json_match:
-                result = json.loads(json_match.group())
+            result = parse_llm_json_response(response)
+            if "selected_index" in result:
                 ai_selected_idx = result.get("selected_index", 0)
                 ai_reason = result.get("reason", "AI 推荐")
         except Exception as e:
@@ -475,32 +455,6 @@ selected_index 是方案索引（从 0 开始），reason 是一句话说明选�
             f"   选择方式: {selected.get('selection_mode', '未知') if selected else 'N/A'}",
             f"   入住 {nights} 晚，总费用: ¥{selected.get('total_cost', 0):.2f}" if selected and selected.get(
                 'total_cost') else "",
-        ],
-    }
-    available_options = [
-        o for o in options
-        if o.get("price_per_night", 0) <= budget * 1.2  # 允许超出预算20%
-    ]
-
-    if not available_options:
-        available_options = sorted(
-            options, key=lambda x: x.get("price_per_night", float("inf")))
-
-    # 按评分排序
-    available_options = sorted(
-        available_options, key=lambda x: x.get("rating", 0), reverse=True)
-
-    selected = available_options[0] if available_options else None
-
-    if selected:
-        selected["nights"] = nights
-        selected["total_cost"] = selected["price_per_night"] * nights
-
-    return {
-        "selected_accommodation": selected,
-        "messages": [
-            f"✅ 已选择住宿: {selected.get('name', '') if selected else '无'}",
-            f"   入住 {nights} 晚，总费用: ¥{selected.get('total_cost', 0) if selected else 0:.2f}",
         ],
     }
 
@@ -635,14 +589,8 @@ def create_itinerary(state: AttractionState) -> Dict[str, Any]:
 
         try:
             response = call_llm(prompt, system_prompt)
-            response = response.strip()
-            if response.startswith("``"):
-                response = re.sub(r'^```(?:json)?\s*', '', response)
-                response = re.sub(r'\s*```$', '', response)
-            # 使用更健壮的 JSON 提取
-            json_match = re.search(r'\{"days".*\}', response)
-            if json_match:
-                result = json.loads(json_match.group())
+            result = parse_llm_json_response(response)
+            if "days" in result:
                 itinerary = {"days": [], "ai_reason": result.get("reason", "")}
                 total_cost = 0
                 attraction_count = 0

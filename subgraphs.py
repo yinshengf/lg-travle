@@ -81,21 +81,35 @@ def create_attraction_subgraph() -> StateGraph:
     return subgraph
 
 
-# ==================== 编译后的子图 ====================
+# ==================== 编译后的子图（懒加载缓存） ====================
+
+_compiled_transportation = None
+_compiled_accommodation = None
+_compiled_attraction = None
+
 
 def get_compiled_transportation_graph():
-    """获取编译后的交通规划子图"""
-    return create_transportation_subgraph().compile()
+    """获取编译后的交通规划子图（带缓存）"""
+    global _compiled_transportation
+    if _compiled_transportation is None:
+        _compiled_transportation = create_transportation_subgraph().compile()
+    return _compiled_transportation
 
 
 def get_compiled_accommodation_graph():
-    """获取编译后的住宿规划子图"""
-    return create_accommodation_subgraph().compile()
+    """获取编译后的住宿规划子图（带缓存）"""
+    global _compiled_accommodation
+    if _compiled_accommodation is None:
+        _compiled_accommodation = create_accommodation_subgraph().compile()
+    return _compiled_accommodation
 
 
 def get_compiled_attraction_graph():
-    """获取编译后的景点规划子图"""
-    return create_attraction_subgraph().compile()
+    """获取编译后的景点规划子图（带缓存）"""
+    global _compiled_attraction
+    if _compiled_attraction is None:
+        _compiled_attraction = create_attraction_subgraph().compile()
+    return _compiled_attraction
 
 
 # ==================== 子图节点包装器 ====================

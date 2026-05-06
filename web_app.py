@@ -79,34 +79,34 @@ def initialize_session_state():
         st.session_state.attraction_result = None
 
 
-def run_workflow(origin, destination, budget, preferences, days):
+def run_workflow(origin, destination, budget, preferences, days, start_date, end_date, room_type="标准间"):
     """运行旅行规划工作流"""
     try:
-        # 构建初始状态
+        # 解析偏好（格式: "高铁,四星级,自然景观,历史文化"）
+        prefs = [p.strip() for p in preferences.split(",") if p.strip()]
+        preferred_transport = [p for p in prefs if p in ("飞机", "高铁", "汽车")] or ["飞机", "高铁"]
+        interests = [p for p in prefs if p not in ("飞机", "高铁", "汽车", "四星级", "三星级", "标准间", "大床房", "豪华套房", "青旅床位")] or ["文化", "美食", "购物"]
+
         initial_state: TravelPlanningState = {
+            "user_request": f"从{origin}到{destination}的旅行",
             "origin": origin,
             "destination": destination,
-            "budget": float(budget),
-            "preferences": [p.strip() for p in preferences.split(",") if p.strip()],
-            "messages": [],
-            "days": days if days else 3,
-            # 标记需要规划的领域
+            "start_date": str(start_date),
+            "end_date": str(end_date),
+            "total_budget": float(budget),
+            "interests": interests,
+            "preferred_transport": preferred_transport,
+            "room_type": room_type,
             "needs_transportation": True,
             "needs_accommodation": True,
             "needs_attractions": True,
-            "current_section": "initial",
-            "completed_sections": [],
-            "transportation_planning_result": None,
-            "accommodation_planning_result": None,
-            "attraction_planning_result": None,
-            "final_plan": {
-                "transportation": None,
-                "accommodation": None,
-                "attractions": None,
-                "total_cost": 0.0
-            },
-            # LangGraph 所需字段
-            "__root_type__": "TravelPlanningState"
+            "transportation_result": None,
+            "accommodation_result": None,
+            "attraction_result": None,
+            "final_plan": None,
+            "messages": [],
+            "current_step": "",
+            "interactive_mode": False,
         }
 
         # 获取编译后的图
@@ -416,7 +416,6 @@ def main():
             budget = st.number_input(
                 "预算（元）", min_value=1000, max_value=100000, value=5000, step=500)
             preferences = st.text_input("偏好（逗号分隔）", value="高铁,四星级,自然景观,历史文化")
-            days = st.number_input("旅行天数", min_value=1, max_value=15, value=3)
             room_type = st.selectbox("房型", ["标准间", "大床房", "豪华套房", "青旅床位"])
 
             submitted = st.form_submit_button(
@@ -726,18 +725,7 @@ def main():
 
         st.markdown("---")
 
-        # 运行按钮
-        if st.button("🚀 开始规划", type="primary", use_container_width=True):
-            st.session_state.is_running = True
-            st.session_state.workflow_result = run_workflow(
-                origin, destination, budget, preferences, days
-            )
-            st.session_state.is_running = False
-
-        # 清空按钮
-        if st.button("🗑️ 清空结果", use_container_width=True):
-            st.session_state.workflow_result = None
-            st.rerun()
+        # 运行按钮（已废弃：分步交互模式已取代此入口）
 
     # 主区域
     if st.session_state.workflow_result:
